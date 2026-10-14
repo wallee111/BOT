@@ -105,6 +105,17 @@
                     </section>
                 </div>
 
+                <!-- Feed: all active ideas, newest first (pinned ideas live above) -->
+                <section class="dash-section" id="feedSection">
+                    <div class="dash-section__header">
+                        <h2 class="dash-section__title">Feed</h2>
+                        <span class="dash-section__count" id="feedCount" aria-live="polite"></span>
+                    </div>
+                    <div class="dash-section__body" id="ideasFeed">
+                        <!-- Feed ideas rendered here -->
+                    </div>
+                </section>
+
                 <!-- Hidden Ideas Section (collapsible) -->
                 <section class="dash-section dash-section--collapsible" id="hiddenSection" hidden>
                     <button type="button" class="dash-section__header dash-section__toggle" id="hiddenToggle" aria-expanded="false" aria-label="Toggle hidden ideas section">

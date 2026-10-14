@@ -30,6 +30,8 @@ const $ = sel => document.querySelector(sel);
 // Dashboard sections
 const pinnedSection = $('#pinnedSection');
 const pinnedFeed = $('#pinnedFeed');
+const ideasFeed = $('#ideasFeed');
+const feedCount = $('#feedCount');
 const pinnedCount = $('#pinnedCount');
 const hiddenSection = $('#hiddenSection');
 const hiddenFeed = $('#hiddenFeed');
@@ -427,6 +429,8 @@ function renderDashboard(ideas) {
 
     renderPinnedSection(pinnedIdeas);
 
+    renderFeedSection(activePool.filter(i => !i.pinned && !shouldHideFromFeed(i)));
+
     renderHiddenSection(hiddenIdeas);
 }
 
@@ -467,6 +471,36 @@ function renderPinnedSection(pinnedIdeas) {
     }
 
     renderIdeaList(pinnedFeed, sorted, { hiddenView: false });
+}
+
+function isCategoryHiddenInFeed(name) {
+    const trimmed = (name || '').trim();
+    if (!trimmed) return false;
+    const entry = state.categoryPalette[trimmed];
+    return entry && entry.visible === false;
+}
+
+// Mirrors the original feed: ideas in a category toggled hidden on the
+// Categories page stay out of the feed.
+function shouldHideFromFeed(idea) {
+    const cats = getIdeaCategoriesList(idea);
+    if (!cats.length) return isCategoryHiddenInFeed('__uncategorized__');
+    return cats.some(cat => isCategoryHiddenInFeed(cat));
+}
+
+function renderFeedSection(feedIdeas) {
+    if (!ideasFeed) return;
+
+    const sorted = [...feedIdeas].sort((a, b) => b.createdAt - a.createdAt);
+
+    if (feedCount) feedCount.textContent = sorted.length ? `${sorted.length}` : '';
+
+    if (!sorted.length) {
+        ideasFeed.innerHTML = '<p class="dash-empty">New ideas you capture will show up here.</p>';
+        return;
+    }
+
+    renderIdeaList(ideasFeed, sorted, { hiddenView: false });
 }
 
 function renderHiddenSection(hiddenIdeas) {

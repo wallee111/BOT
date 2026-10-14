@@ -3899,13 +3899,16 @@ button.category-pill:focus-visible {
 @media (min-width: 900px) {
     .dash-row--todo-pinned {
         flex-direction: row;
+        flex-wrap: wrap;
         gap: 1.5rem;
     }
     .dash-row--todo-pinned .dash-row__col--todo {
         flex: 0 0 320px;
     }
+    /* Wraps under the to-do list when the dashboard column is narrow
+       (e.g. next to the desktop detail pane) instead of collapsing to 0px. */
     .dash-row--todo-pinned .dash-row__col--pinned {
-        flex: 1 1 auto;
+        flex: 1 1 280px;
     }
 }
 
