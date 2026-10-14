@@ -14,6 +14,7 @@ import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { showPromptDialog } from '../lib/prompt-dialog.js';
 import { escapeHtml } from '../lib/utils.js';
+import { sanitizeNoteHtml, htmlToText } from '../lib/sanitize.js';
 
 // ── DOM refs ───────────────────────────────────────────────────
 
@@ -71,9 +72,7 @@ let contextMenuFolderId = null;
 // ── Helpers ────────────────────────────────────────────────────
 
 function stripHtml(html = '') {
-    const tmp = document.createElement('div');
-    tmp.innerHTML = html;
-    return tmp.textContent || tmp.innerText || '';
+    return htmlToText(html);
 }
 
 function formatDate(ms) {
@@ -252,10 +251,11 @@ function renderEditor() {
 
     // Only update DOM if the content has changed or it's a different note
     const loadedNoteId = notesEditorContent.dataset.noteId;
+    const safeContent = sanitizeNoteHtml(note.content || '');
     if (loadedNoteId !== note.id) {
         // Different note — replace content entirely
         notesEditorTitle.textContent = note.title || '';
-        notesEditorContent.innerHTML = note.content || '';
+        notesEditorContent.innerHTML = safeContent;
         notesEditorContent.dataset.noteId = note.id;
         notesEditorTitle.dataset.noteId = note.id;
         notesEditorContent.dataset.loaded = '1';
@@ -273,8 +273,8 @@ function renderEditor() {
         }
         if (!isEditingContent) {
             const currentContent = notesEditorContent.innerHTML;
-            if (currentContent !== (note.content || '')) {
-                notesEditorContent.innerHTML = note.content || '';
+            if (currentContent !== safeContent) {
+                notesEditorContent.innerHTML = safeContent;
             }
         }
         // Refresh meta even when same note
@@ -307,7 +307,7 @@ function scheduleSave() {
             await pageNotes.save({
                 ...note,
                 title: notesEditorTitle.textContent.trim(),
-                content: notesEditorContent.innerHTML,
+                content: sanitizeNoteHtml(notesEditorContent.innerHTML),
             });
             setSaveStatus('Saved');
             setTimeout(() => setSaveStatus(''), 2000);

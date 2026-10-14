@@ -98,7 +98,7 @@ async function initialize() {
                 window.location.href = 'signin.html';
                 return;
             }
-            console.log('[index] User authenticated:', user.email);
+            console.log('[index] User authenticated');
         } catch (error) {
             console.error('[index] Auth required but failed:', error);
             try {

@@ -78,6 +78,17 @@ describe('createDomainStore', () => {
     expect(typeof unsub).toBe('function');
   });
 
+  it('unsubscribing before auth resolves never attaches a listener', async () => {
+    deps.firestore._seed('items', 'item-1', { text: 'hello', userId: 'user-1' });
+    const onSnapshotSpy = vi.spyOn(deps.firestore, 'onSnapshot');
+    const callback = vi.fn();
+    const unsub = store.subscribe(callback);
+    unsub(); // before getCurrentUserId() resolves
+    await new Promise(r => setTimeout(r, 10));
+    expect(onSnapshotSpy).not.toHaveBeenCalled();
+    expect(callback).not.toHaveBeenCalled();
+  });
+
   it('emitCachedOnSubscribe fires cached data before listener', async () => {
     deps.localStorage.setItem('items_cache', JSON.stringify([{ id: 'c1', text: 'cached', userId: 'user-1' }]));
     store = createDomainStore({

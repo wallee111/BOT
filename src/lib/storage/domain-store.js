@@ -40,6 +40,9 @@ export function createDomainStore(config, deps) {
 
   function subscribe(callback) {
     let unsubscribe = () => {};
+    // The listener attaches only after the async auth lookup. If the caller
+    // unsubscribes before then, skip attaching so the listener can't leak.
+    let cancelled = false;
 
     if (emitCachedOnSubscribe) {
       const cached = cache.read().map(item => normalize(item, item?.id));
@@ -50,7 +53,7 @@ export function createDomainStore(config, deps) {
     }
 
     auth.getCurrentUserId().then(userId => {
-      if (!userId) return;
+      if (!userId || cancelled) return;
       const q = firestore.query(collectionRef, firestore.where('userId', '==', userId));
       unsubscribe = firestore.onSnapshot(q, (snapshot) => {
         const items = snapshot.docs.map(doc => normalize(doc.data() || {}, doc.id));
@@ -67,7 +70,10 @@ export function createDomainStore(config, deps) {
       console.error(`[${collectionName}] Auth error in subscribe:`, error);
     });
 
-    return () => unsubscribe();
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }
 
   // Base save — domain stores that use mutation queue will override this
