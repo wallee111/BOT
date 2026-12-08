@@ -33,4 +33,29 @@ describe('HTML pages', () => {
       expect(source, file).not.toContain('ensureAuthSession(');
     }
   });
+
+  describe('navigation', () => {
+    const NAV_ORDER = ['index.html', 'review.html', 'notes.html', 'canvas.html', 'categories.html', 'account.html'];
+    const NAV_PAGES = NAV_ORDER;
+    const block = (html, open, close) => {
+      const start = html.indexOf(open);
+      return start === -1 ? '' : html.slice(start, html.indexOf(close, start));
+    };
+    const links = (html) => [...html.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]);
+    const href = (tag) => tag.match(/href="([^"]+)"/)?.[1];
+
+    for (const page of NAV_PAGES) {
+      it(`${page}: the sidebar and the bottom nav use one order, with the page marked`, () => {
+        const html = read(page);
+        const sidebar = links(block(html, '<nav class="sidebar-nav"', '</nav>'));
+        const bottom = links(block(html, '<nav class="bottom-nav"', '</nav>'));
+        expect(sidebar.map(href), 'sidebar').toEqual(NAV_ORDER);
+        expect(bottom.map(href), 'bottom nav').toEqual(NAV_ORDER);
+        for (const nav of [sidebar, bottom]) {
+          const current = nav.filter((tag) => tag.includes('aria-current="page"'));
+          expect(current.map(href)).toEqual([page]);
+        }
+      });
+    }
+  });
 });
