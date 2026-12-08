@@ -105,3 +105,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — build: stop tracking dist/ and build before every hosting deploy — audit ref: Roadmap P2.3 (Phase 2 plan: docs/superpowers/plans/2026-12-08-audit-phase-2-hygiene.md)
 - 2026-12-08 — fix(ideas): derive hashtags from the new text on every text edit — audit ref: Medium §4.5
 - 2026-12-08 — perf(review): use live category updates in place of a 30 s poll and a second ideas fetch — audit ref: Medium §4.5
+- 2026-12-08 — fix(categories): count every category of an idea, not only the first — audit ref: Medium §4.4

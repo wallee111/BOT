@@ -4,6 +4,7 @@ import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
 const { ideas, categories } = getActiveStorage();
 import { getReadableTextColor, HEX_COLOR_PATTERN, escapeHtml } from '../lib/utils.js';
+import { countIdeasByCategory } from '../lib/category-stats.js';
 import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
 
 const categoryList = document.getElementById('categoryList');
@@ -783,28 +784,13 @@ async function loadData(options = {}) {
         const activeIdeas = allIdeas.filter(i => !i.archived);
         const archivedIdeas = allIdeas.filter(i => i.archived);
 
-        const activeCategoryStats = {};
-        const archivedCategoryStats = {};
-        let uncategorizedActive = 0;
-        let uncategorizedArchived = 0;
-
-        activeIdeas.forEach(idea => {
-            const category = (idea.category || '').trim();
-            if (category) {
-                activeCategoryStats[category] = (activeCategoryStats[category] || 0) + 1;
-            } else {
-                uncategorizedActive++;
-            }
-        });
-
-        archivedIdeas.forEach(idea => {
-            const category = (idea.category || '').trim();
-            if (category) {
-                archivedCategoryStats[category] = (archivedCategoryStats[category] || 0) + 1;
-            } else {
-                uncategorizedArchived++;
-            }
-        });
+        // Count every category of an idea, not only the first one.
+        const {
+            active: activeCategoryStats,
+            archived: archivedCategoryStats,
+            uncategorizedActive,
+            uncategorizedArchived,
+        } = countIdeasByCategory(allIdeas);
 
         // Get category palette (colors)
         paletteCache = await categories.getPalette({ force: options.force });
