@@ -50,3 +50,23 @@ describe('environment files', () => {
     expect(rc.projects['BOT-Dev']).toBe('device-dev-1-c0700');
   });
 });
+
+describe('vite build', () => {
+  it('stops a build whose mode has no Firebase config', async () => {
+    const { default: config } = await import('../../vite.config.js');
+    // loadEnv also reads process.env, where Vitest put the BOT-Dev values.
+    const saved = { ...process.env };
+    for (const key of Object.keys(process.env)) if (key.startsWith('VITE_FIREBASE_')) delete process.env[key];
+    try {
+      expect(() => config({ command: 'build', mode: 'no-such-mode' })).toThrow('Missing Firebase config: VITE_FIREBASE_API_KEY');
+    } finally {
+      Object.assign(process.env, saved);
+    }
+  });
+
+  it('builds in production mode and serves dev without a check', async () => {
+    const { default: config } = await import('../../vite.config.js');
+    expect(config({ command: 'build', mode: 'production' }).build.outDir).toBe('dist');
+    expect(() => config({ command: 'serve', mode: 'no-such-mode' })).not.toThrow();
+  });
+});
