@@ -5,7 +5,8 @@ import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
 const { ideas, categories, canvas } = getActiveStorage();
 import { getCategoryAppearance, escapeHtml } from '../lib/utils.js';
-import { getCurrentUserId, ensureAuthSession, auth } from '../lib/auth.js';
+import { auth } from '../lib/auth.js';
+import { initAppShell } from '../lib/app-shell.js';
 import { showToast } from '../lib/toast.js';
 import { createCanvasEngine } from './canvas-engine.js';
 import { createCardManager } from './canvas-cards.js';
@@ -167,24 +168,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     overlayDragCtrl = createOverlayDragController(addOverlay, viewportEl);
 
     // 6. Auth check (UI is already showing cached data)
-    if (!isDemo()) {
-        try {
-            const user = await ensureAuthSession({ requireAuth: true });
-            if (!user) {
-                window.location.href = 'signin.html';
-                return;
-            }
-        } catch (error) {
-            console.error('[canvas] Auth required but failed:', error);
-            window.location.href = 'signin.html';
-            return;
-        }
-    }
-
-    if (isDemo()) {
-        const { injectDemoBanner } = await import('../lib/demo/demo-mode.js');
-        injectDemoBanner();
-    }
+    const { user, demo } = await initAppShell({ page: 'canvas' });
+    if (!demo && !user) return;
 
     // 7. Load fresh data from Firestore (reconcile with cache)
     const [savedLayout, palette] = await Promise.all([
@@ -626,20 +611,3 @@ function closeThreadPanel() {
         triggerToReturn.focus();
     }
 }
-
-// --- Theme Toggle ---
-(function() {
-    const THEME_KEY = 'bot_theme_v1';
-    const saved = localStorage.getItem(THEME_KEY) || 'dark';
-    document.documentElement.setAttribute('data-theme', saved);
-
-    const toggle = () => {
-        const current = document.documentElement.getAttribute('data-theme') || 'dark';
-        const next = current === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem(THEME_KEY, next);
-    };
-
-    document.getElementById('themeToggleSidebar')?.addEventListener('click', toggle);
-    document.getElementById('themeToggle')?.addEventListener('click', toggle);
-})();
