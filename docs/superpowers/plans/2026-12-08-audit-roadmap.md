@@ -16,7 +16,7 @@
 | :--- | :--- | :--- | :--- |
 | 0 — Commit the open `phase-1-data-layer` work | Phase 1 plan, Task 0 | Ready | 4 commits |
 | 1 — Stabilize data and demo bugs | [2026-12-08-audit-phase-1-stabilize.md](./2026-12-08-audit-phase-1-stabilize.md) | **Ready** | 10 tasks, about 13 commits |
-| 2 — Hygiene, bundle size, tests | To write after Phase 1 merges | Outline below | about 12 tasks |
+| 2 — Hygiene, bundle size, tests | [2026-12-08-audit-phase-2-hygiene.md](./2026-12-08-audit-phase-2-hygiene.md) | **Ready** (branch `phase-2-hygiene`, cut from `phase-1-data-layer` before PR #5 merged) | 16 tasks, about 30 commits |
 | 3 — Product and iOS upgrades | Needs a design (brainstorming) first | Outline below | 4 features |
 
 ## Findings added during verification (not in the report)
