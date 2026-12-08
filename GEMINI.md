@@ -8,6 +8,7 @@
 
 - **Production Firebase Project:** `bucket0f-thoughts` (alias `prod`)
 - **Dev Firebase Project:** `device-dev-1-c0700` (alias `BOT-Dev`)
+- **Web Firebase config:** `src/lib/firebase-config.js` reads `VITE_FIREBASE_*` from `.env.production` (`npm run build`: Hosting and iOS, prod) or `.env.development` (`npm run dev`, BOT-Dev). Vitest also uses the BOT-Dev values. The old `development` alias in `.firebaserc` (it pointed to prod) is removed.
 - **iOS Bundle ID:** `com.bot.bucketofthoughts`
 
 ## 2. Current Stack & Repository Layout
@@ -115,3 +116,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — fix(notes): run note saves one at a time so a late save cannot clear the busy flag — audit ref: Phase 1 final review M4, M7
 - 2026-12-08 — docs: archive the old root notes into docs/archive — audit ref: Roadmap P2.3
 - 2026-12-08 — chore: move the subprojects to the experimental branch — audit ref: Roadmap P2.3 (Will's choice)
+- 2026-12-08 — feat(config): read the Firebase config from .env files; dev uses BOT-Dev — audit ref: Roadmap P2.4 (Will's choice)

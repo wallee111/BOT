@@ -1,8 +1,7 @@
 {
   "projects": {
     "BOT-Dev": "device-dev-1-c0700",
-    "prod": "bucket0f-thoughts",
-    "development": "bucket0f-thoughts"
+    "prod": "bucket0f-thoughts"
   },
   "targets": {},
   "etags": {}
