@@ -1,0 +1,1 @@
+import"./modulepreload-polyfill-B5Qt9EMX.js";import{s as t}from"./canvas-DpnK_KAM.js";import"./vendor-firebase-D0d-9-QQ.js";import"./vendor-CdqGOP8C.js";document.getElementById("startDemoBtn").addEventListener("click",()=>{t()});
