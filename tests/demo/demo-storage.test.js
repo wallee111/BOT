@@ -72,6 +72,26 @@ describe('demo storage persistence', () => {
     expect(result).toEqual({ updatedIdeas: workCount });
   });
 
+  it('renameCategory in demo mode preserves visible: false and renames/deduplicates canvas cards', async () => {
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const demo = getDemoStorage();
+    await demo.categories.setVisibility('Work', false);
+    await demo.canvas.save({
+      cards: [
+        { categoryName: 'Work', x: 100, y: 200, width: 320, bodyHeight: 400 },
+        { categoryName: 'Life', x: 500, y: 200, width: 320, bodyHeight: 400 },
+      ],
+      headers: [],
+      viewport: { panX: 0, panY: 0, zoom: 1 },
+    });
+    await demo.categories.renameCategory('Work', 'Career');
+    expect((await demo.categories.getPalette()).Career?.visible).toBe(false);
+    expect((await demo.canvas.load()).cards.map(c => c.categoryName)).toEqual(['Career', 'Life']);
+
+    await demo.categories.renameCategory('Career', 'Life');
+    expect((await demo.canvas.load()).cards.map(c => c.categoryName)).toEqual(['Life']);
+  });
+
   it('resetDemo removes all demo state keys but keeps demo mode on', async () => {
     sessionStorage.setItem('bot_demo_v1:ideas', '[]');
     sessionStorage.setItem('bot_demo_mode', 'true');

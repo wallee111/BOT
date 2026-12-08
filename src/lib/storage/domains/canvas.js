@@ -33,7 +33,7 @@ function normalizeCanvasLayout(data) {
 }
 
 export function createCanvasStore(deps) {
-  const { firestore, auth, localStorage } = deps;
+  const { firestore, auth, localStorage, emitEvent } = deps;
 
   // The local copy is stamped with the user it belongs to. An open Canvas
   // tab can still save after its user signed out in another tab; the stamp
@@ -98,10 +98,36 @@ export function createCanvasStore(deps) {
       lastKnownUserId = userId;
       const docRef = firestore.doc('canvasLayouts', userId);
       // firestore.rules require userId on create of canvasLayouts/{userId}.
+      emitEvent?.('bot:write-started', { type: 'saveCanvasLayout' });
       await firestore.setDoc(docRef, { ...normalized, userId });
     } catch (error) {
       console.warn('[canvasStore] Firestore save failed:', error);
     }
+  }
+
+  async function renameCategoryCard(currentName, nextName) {
+    const current = (currentName || '').trim();
+    const next = (nextName || '').trim();
+    if (!current || !next || current === next) return false;
+
+    const layout = await load();
+    const currentLower = current.toLowerCase();
+    const nextLower = next.toLowerCase();
+    const hasMatch = layout.cards.some(c => c.categoryName.toLowerCase() === currentLower);
+    if (!hasMatch) return false;
+
+    const nextAlreadyExists =
+      currentLower !== nextLower &&
+      layout.cards.some(c => c.categoryName.toLowerCase() === nextLower);
+
+    const nextCards = nextAlreadyExists
+      ? layout.cards.filter(c => c.categoryName.toLowerCase() !== currentLower)
+      : layout.cards.map(c =>
+          c.categoryName.toLowerCase() === currentLower ? { ...c, categoryName: next } : c
+        );
+
+    await save({ ...layout, cards: nextCards });
+    return true;
   }
 
   function subscribe(callback) {
@@ -127,5 +153,5 @@ export function createCanvasStore(deps) {
     return () => unsubscribe();
   }
 
-  return { load, save, subscribe };
+  return { load, save, subscribe, renameCategoryCard };
 }

@@ -253,7 +253,28 @@ function createDemoCanvas() {
     return Promise.resolve();
   }
 
-  return { load, save, subscribe };
+  async function renameCategoryCard(currentName, nextName) {
+    const current = (currentName || '').trim();
+    const next = (nextName || '').trim();
+    if (!current || !next || current === next) return false;
+    const currentLower = current.toLowerCase();
+    const nextLower = next.toLowerCase();
+    const hasMatch = layout.cards.some((c) => (c.categoryName || '').trim().toLowerCase() === currentLower);
+    if (!hasMatch) return false;
+    const nextAlreadyExists =
+      currentLower !== nextLower &&
+      layout.cards.some((c) => (c.categoryName || '').trim().toLowerCase() === nextLower);
+    const nextCards = nextAlreadyExists
+      ? layout.cards.filter((c) => (c.categoryName || '').trim().toLowerCase() !== currentLower)
+      : layout.cards.map((c) =>
+          (c.categoryName || '').trim().toLowerCase() === currentLower ? { ...c, categoryName: next } : c
+        );
+    await save({ ...layout, cards: nextCards });
+    notify();
+    return true;
+  }
+
+  return { load, save, subscribe, renameCategoryCard };
 }
 
 function createDemoComments() {
@@ -378,21 +399,31 @@ export function getDemoStorage() {
   categories.getIdeasForRename = () => ideas.getCached();
 
   // Like production renameCategory: rename the category on every idea that
-  // has it, then move the palette entry (color and visibility).
+  // has it, move the palette entry (color and visibility), and update canvas cards.
   const renamePaletteEntry = categories.renameCategory;
   categories.renameCategory = async (currentName, nextName) => {
     const current = (currentName || '').trim();
     const next = (nextName || '').trim();
     if (!current || !next || current === next) return { updatedIdeas: 0 };
+    const currentLower = current.toLowerCase();
     let updatedIdeas = 0;
     ideas.updateCache((items) => items.map((idea) => {
       const cats = idea.categories || (idea.category ? [idea.category] : []);
-      if (!cats.includes(current)) return idea;
+      if (!cats.some((c) => (c || '').trim().toLowerCase() === currentLower)) return idea;
       updatedIdeas += 1;
-      const updated = [...new Set(cats.map((c) => (c === current ? next : c)))];
+      const seen = new Set();
+      const updated = [];
+      for (const c of cats) {
+        const mapped = (c || '').trim().toLowerCase() === currentLower ? next : (c || '').trim();
+        if (mapped && !seen.has(mapped.toLowerCase())) {
+          seen.add(mapped.toLowerCase());
+          updated.push(mapped);
+        }
+      }
       return { ...idea, categories: updated, category: updated[0] || '' };
     }));
     await renamePaletteEntry(current, next);
+    await canvas.renameCategoryCard(current, next);
     return { updatedIdeas };
   };
 

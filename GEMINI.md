@@ -136,3 +136,5 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — chore: move the subprojects to the experimental branch — audit ref: Roadmap P2.3 (Will's choice)
 - 2026-12-08 — feat(config): read the Firebase config from .env files; dev uses BOT-Dev — audit ref: Roadmap P2.4 (Will's choice)
 - 2026-12-08 — Phase 2 complete except Tasks 14 (needs Java) and 15 (waits for PR #6) — 190 Vitest tests, 8 Jest tests, build OK. **Pending (Will):** signed-in browser checks; BOT-Dev Google sign-in from localhost.
+- 2026-12-08 — docs(plans): add approved Phase 3 design spec and implementation plan — audit ref: Phase 3 Roadmap
+- 2026-12-08 — fix(categories): trust remote palette deletes, keep visibility on rename, and rename canvas cards — audit ref: Post-Phase-2 audit residual #1 & #2

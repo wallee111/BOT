@@ -22,6 +22,8 @@ export function createStorage(deps) {
   ideas.onCategoriesOrphaned = (cats) => categories.cleanupUnused(cats);
   // Rename must see every idea, not only what is in memory on this page.
   categories.getIdeasForRename = () => ideas.getAll();
+  categories.onCategoryRenamed = (currentName, nextName) =>
+    canvas.renameCategoryCard(currentName, nextName);
 
   return {
     ideas, categories, pageNotes, noteFolders, canvas, comments, todos,

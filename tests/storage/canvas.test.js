@@ -103,4 +103,26 @@ describe('createCanvasStore', () => {
     const layout = await canvas.load();
     expect(layout.viewport.zoom).toBeLessThanOrEqual(3.0);
   });
+
+  it('renames a category card on canvas when categories.renameCategory runs, and deduplicates on merge', async () => {
+    const { createStorage } = await import('../../src/lib/storage/create-storage.js');
+    const storage = createStorage(deps);
+    await storage.canvas.save({
+      cards: [
+        { categoryName: 'Work', x: 80, y: 120, width: 320, bodyHeight: 400 },
+        { categoryName: 'Home', x: 440, y: 120, width: 320, bodyHeight: 400 },
+      ],
+      headers: [],
+      viewport: { panX: 0, panY: 0, zoom: 1 },
+    });
+    await storage.categories.renameCategory('Work', 'Career');
+    let loaded = await storage.canvas.load();
+    expect(loaded.cards.map(c => c.categoryName)).toEqual(['Career', 'Home']);
+    expect(loaded.cards[0].x).toBe(80);
+
+    // Merging Career -> Home keeps Home and drops duplicate
+    await storage.categories.renameCategory('Career', 'Home');
+    loaded = await storage.canvas.load();
+    expect(loaded.cards.map(c => c.categoryName)).toEqual(['Home']);
+  });
 });
