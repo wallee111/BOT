@@ -72,7 +72,7 @@ npm run cap:sync         # Build web assets and sync to ios/
    - `canvas-cards.js` and `category-dropdown.js` import production `storage` directly instead of `activeStorage`.
    - `demo-storage.js` is purely in-memory, so every MPA page navigation wipes user edits back to seed data (should persist to `sessionStorage`).
    - `signin.js` never calls `exitDemo()`, trapping users in Demo Mode after signing in.
-5. **Comments `skipFirst` drops remote updates (`src/lib/storage/domains/comments.js`):** When `localStorage` has cached comments, `skipFirst = true` discards the initial `onSnapshot` from Firestore, hiding remote additions/deletions.
+5. ✅ Fixed (Phase 1 Task 5) **Comments `skipFirst` drops remote updates (`src/lib/storage/domains/comments.js`):** When `localStorage` has cached comments, `skipFirst = true` discards the initial `onSnapshot` from Firestore, hiding remote additions/deletions.
 6. **Sign-out cache cleanup & bundle splitting (`src/js/account.js`, `vite.config.js`):** Sign-out leaves `canvas_layout_v1` and `comments_v1_cache` behind; `vite.config.js` `manualChunks` pulls shared code into a 99 kB `canvas` chunk preloaded on every page (even `signin.html`).
 
 ## 5. Changelog
@@ -86,3 +86,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — fix(categories): scope settings doc ids by user and include userId on rename — audit ref: Critical #2 — rules compiled (dry run); BOT-Dev and prod rules deploy pending (Will runs ./deploy-backend.sh)
 - 2026-12-08 — fix(notes): advance updatedAt on edit and keep it on folder moves — audit ref: Critical #3.2
 - 2026-12-08 — fix(notes): redirect when signed out, wire theme toggle, flush save on pagehide, fix nav order — audit ref: Critical #3.1, #3.3, Medium §4.3
+- 2026-12-08 — fix(comments): apply the first Firestore snapshot and wait for auth before listening — audit ref: Medium §4.1

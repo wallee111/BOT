@@ -43,6 +43,22 @@ describe('createCommentsStore', () => {
     expect(callback.mock.calls[0][0][0].text).toBe('cached');
   });
 
+  it('subscribe applies the first snapshot even when the cache has comments', async () => {
+    comments._seedCache('i1', [{ id: 'stale', text: 'old', userId: 'test-user', createdAt: 1 }]);
+    deps.firestore._seed('ideas/i1/comments', 'c1', { text: 'fresh', userId: 'test-user', createdAt: 2 });
+    const callback = vi.fn();
+    comments.subscribe('i1', callback);
+    await vi.waitFor(() => expect(callback.mock.calls.at(-1)[0].map(c => c.id)).toEqual(['c1']));
+  });
+
+  it('subscribe does not listen when no user is signed in', async () => {
+    deps = createTestDeps({ auth: { getCurrentUserId: async () => null } });
+    comments = createCommentsStore(deps);
+    comments.subscribe('i1', vi.fn());
+    await Promise.resolve();
+    expect(deps.firestore._listeners).toHaveLength(0);
+  });
+
   it('subscribe with no ideaId returns no-op', () => {
     const unsub = comments.subscribe(null, vi.fn());
     expect(typeof unsub).toBe('function');
