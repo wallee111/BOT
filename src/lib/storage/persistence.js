@@ -12,3 +12,8 @@ export async function waitForPendingWritesWithin(ms = 2000) {
   const storageModule = await import('./index.js');
   return storageModule.waitForPendingWritesWithin(ms);
 }
+
+export async function waitForAllPendingWrites() {
+  const storageModule = await import('./index.js');
+  return storageModule.waitForAllPendingWrites();
+}

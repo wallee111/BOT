@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createWriteRunner, WRITE_FAILED_EVENT, LEGACY_QUEUE_KEY } from '../../src/lib/storage/write-runner.js';
+import { createWriteRunner, WRITE_FAILED_EVENT, WRITE_STARTED_EVENT, LEGACY_QUEUE_KEY } from '../../src/lib/storage/write-runner.js';
 import { createTestDeps } from '../helpers/create-test-storage.js';
 
 describe('createWriteRunner', () => {
@@ -25,6 +25,13 @@ describe('createWriteRunner', () => {
     expect(applyLocal).toHaveBeenCalledTimes(1);
     expect(order).toEqual(['local', 'sdk-call']);
     resolveServer();
+  });
+
+  it('announces each write so the sync status can show it', async () => {
+    writer.register('op', async () => {});
+    await writer.run({ type: 'op', payload: {} });
+    expect(WRITE_STARTED_EVENT).toBe('bot:write-started');
+    expect(deps.emitEvent).toHaveBeenCalledWith(WRITE_STARTED_EVENT, { type: 'op' });
   });
 
   it('reports a rejected write through the event instead of throwing', async () => {
