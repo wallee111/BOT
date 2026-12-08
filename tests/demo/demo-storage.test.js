@@ -28,6 +28,26 @@ describe('demo storage persistence', () => {
     expect(getDemoStorage().ideas.getCached()).toHaveLength(SEED_IDEAS.length);
   });
 
+  it.each([
+    ['ideas', '{}'],
+    ['ideas', 'null'],
+    ['pageNotes', '{"a":1}'],
+    ['categories', '[1,2]'],
+    ['comments', 'null'],
+    ['canvas', '{}'],
+  ])('falls back to seed data when %s has the wrong shape (%s)', async (key, value) => {
+    sessionStorage.setItem(`bot_demo_v1:${key}`, value);
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const demo = getDemoStorage();
+    expect(Array.isArray(demo.ideas.getCached())).toBe(true);
+    expect(Array.isArray(demo.pageNotes.getCached())).toBe(true);
+    expect(typeof (await demo.categories.getPalette())).toBe('object');
+    expect(demo.comments.getCount('any-idea')).toBe(0);
+    const layout = await demo.canvas.load();
+    expect(Array.isArray(layout.cards)).toBe(true);
+    expect(Array.isArray(layout.headers)).toBe(true);
+  });
+
   it('resetDemo removes all demo state keys but keeps demo mode on', async () => {
     sessionStorage.setItem('bot_demo_v1:ideas', '[]');
     sessionStorage.setItem('bot_demo_mode', 'true');

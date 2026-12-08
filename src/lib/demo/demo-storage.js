@@ -11,12 +11,19 @@ import { DEMO_STATE_PREFIX } from './demo-mode.js';
 
 let instance = null;
 
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isList = (v) => Array.isArray(v);
+const isLayout = (v) => isPlainObject(v) && Array.isArray(v.cards) && Array.isArray(v.headers);
+
 // Demo edits live in sessionStorage, so they survive MPA page navigation
-// inside the tab. Bad or missing state falls back to the seed data.
-function loadDemoState(key, seed) {
+// inside the tab. Missing, unparsable or wrong-shape state (e.g. after a
+// seed change) falls back to the seed data, so a page can never get stuck.
+function loadDemoState(key, seed, isValid) {
   try {
     const stored = globalThis.sessionStorage?.getItem(DEMO_STATE_PREFIX + key);
-    return stored ? JSON.parse(stored) : seed;
+    if (!stored) return seed;
+    const parsed = JSON.parse(stored);
+    return isValid(parsed) ? parsed : seed;
   } catch {
     return seed;
   }
@@ -31,7 +38,7 @@ function saveDemoState(key, value) {
 }
 
 function createMemoryStore(initialItems, { sortFn, persistKey } = {}) {
-  let items = [...(persistKey ? loadDemoState(persistKey, initialItems) : initialItems)];
+  let items = [...(persistKey ? loadDemoState(persistKey, initialItems, isList) : initialItems)];
   const listeners = new Set();
 
   function sorted(arr) {
@@ -154,7 +161,7 @@ function createDemoIdeas() {
 }
 
 function createDemoCategories() {
-  let palette = { ...loadDemoState('categories', SEED_CATEGORY_PALETTE) };
+  let palette = { ...loadDemoState('categories', SEED_CATEGORY_PALETTE, isPlainObject) };
   const listeners = new Set();
 
   function notify() {
@@ -222,7 +229,7 @@ function createDemoCategories() {
 }
 
 function createDemoCanvas() {
-  let layout = JSON.parse(JSON.stringify(loadDemoState('canvas', SEED_CANVAS_LAYOUT)));
+  let layout = JSON.parse(JSON.stringify(loadDemoState('canvas', SEED_CANVAS_LAYOUT, isLayout)));
   const listeners = new Set();
 
   function notify() {
@@ -249,7 +256,7 @@ function createDemoCanvas() {
 }
 
 function createDemoComments() {
-  const threads = JSON.parse(JSON.stringify(loadDemoState('comments', SEED_THREAD_NOTES)));
+  const threads = JSON.parse(JSON.stringify(loadDemoState('comments', SEED_THREAD_NOTES, isPlainObject)));
   const listenersByIdea = new Map();
 
   function notifyIdea(ideaId) {
