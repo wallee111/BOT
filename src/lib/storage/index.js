@@ -2,7 +2,7 @@ import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc,
   writeBatch, query, where, onSnapshot, deleteField, addDoc, orderBy, limit, Timestamp,
-  terminate, clearIndexedDbPersistence,
+  terminate, clearIndexedDbPersistence, waitForPendingWrites,
 } from 'firebase/firestore';
 import { app } from '../firebase.js';
 import { getCurrentUserId } from '../auth.js';
@@ -49,6 +49,15 @@ const firestoreAdapter = {
 export async function resetLocalPersistence() {
   await terminate(db);
   await clearIndexedDbPersistence(db);
+}
+
+// Resolves true when every local write has reached the server, or false
+// when writes are still pending after `ms` (e.g. the device is offline).
+export function waitForPendingWritesWithin(ms = 2000) {
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(false), ms); });
+  return Promise.race([waitForPendingWrites(db).then(() => true), timeout])
+    .finally(() => clearTimeout(timer));
 }
 
 export const storage = createStorage({

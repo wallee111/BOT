@@ -8,7 +8,7 @@ import {
 } from '../lib/auth.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { signOutAndClear } from '../lib/sign-out.js';
-import { resetLocalPersistence } from '../lib/storage/active-storage.js';
+import { resetLocalPersistence, waitForPendingWritesWithin } from '../lib/storage/active-storage.js';
 
 const userEmailDisplay = document.getElementById('userEmailDisplay');
 const signOutBtn = document.getElementById('signOutBtn');
@@ -49,7 +49,12 @@ if (signOutBtn) {
     const confirmed = await showConfirmDialog('Sign out of your account?', { confirmLabel: 'Sign Out', tone: 'default' });
     if (!confirmed) return;
     try {
-      await signOutAndClear({ signOut: signOutUser, localStorage, resetPersistence: resetLocalPersistence });
+      await signOutAndClear({
+        signOut: signOutUser,
+        localStorage,
+        resetPersistence: resetLocalPersistence,
+        waitForSync: () => waitForPendingWritesWithin(2000),
+      });
     } finally {
       window.location.href = 'signin.html';
     }

@@ -19,21 +19,52 @@ export function clearLocalUserData(localStorage) {
   }
 }
 
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`timed out after ${ms} ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 /**
  * Sign out, then clear local caches and the Firestore IndexedDB cache.
- * Local caches are cleared even when signOut() throws. A failed persistence
- * reset (e.g. 'failed-precondition' while another tab still has Firestore
- * open) is logged and does not stop sign-out.
+ *
+ * - waitForSync() runs first, while the user is still signed in. If it
+ *   reports unsynced writes (e.g. offline edits), the IndexedDB cache is
+ *   kept, because it holds the only copy of those writes; they sync when
+ *   this user signs in again. Queries are filtered by userId, so another
+ *   user does not see them.
+ * - Local caches are cleared even when signOut() throws.
+ * - A failed or hung persistence reset (another tab, a blocked IndexedDB
+ *   delete) is logged and never stops sign-out.
  */
-export async function signOutAndClear({ signOut, localStorage, resetPersistence }) {
+export async function signOutAndClear({
+  signOut,
+  localStorage,
+  resetPersistence,
+  waitForSync = async () => true,
+  resetTimeoutMs = 3000,
+}) {
+  let synced = false;
+  try {
+    synced = await waitForSync();
+  } catch (error) {
+    console.warn('[sign-out] Could not check for unsynced writes:', error);
+  }
+
   try {
     await signOut();
   } finally {
     clearLocalUserData(localStorage);
-    try {
-      await resetPersistence();
-    } catch (error) {
-      console.warn('[sign-out] Could not clear the Firestore offline cache:', error);
+    if (!synced) {
+      console.warn('[sign-out] Unsynced writes remain; keeping the Firestore offline cache.');
+    } else {
+      try {
+        await withTimeout(resetPersistence(), resetTimeoutMs);
+      } catch (error) {
+        console.warn('[sign-out] Could not clear the Firestore offline cache:', error);
+      }
     }
   }
 }

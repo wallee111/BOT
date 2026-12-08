@@ -11,4 +11,4 @@ export function getActiveStorage() {
 }
 
 // Re-exported so page modules (account.js) never import ./index.js directly.
-export { resetLocalPersistence } from './index.js';
+export { resetLocalPersistence, waitForPendingWritesWithin } from './index.js';

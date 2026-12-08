@@ -38,4 +38,34 @@ describe('sign-out cleanup', () => {
     })).rejects.toThrow('net');
     expect(ls.getItem('comments_v1_cache')).toBeNull();
   });
+
+  it('keeps the offline cache when writes have not synced yet', async () => {
+    const ls = new FakeLocalStorage();
+    ls.setItem('canvas_layout_v1', 'x');
+    const resetPersistence = vi.fn().mockResolvedValue();
+    const signOut = vi.fn().mockResolvedValue();
+    await signOutAndClear({ signOut, localStorage: ls, resetPersistence, waitForSync: async () => false });
+    expect(resetPersistence).not.toHaveBeenCalled();
+    expect(signOut).toHaveBeenCalled();
+    expect(ls.getItem('canvas_layout_v1')).toBeNull();
+  });
+
+  it('clears the offline cache when all writes have synced', async () => {
+    const resetPersistence = vi.fn().mockResolvedValue();
+    await signOutAndClear({ signOut: vi.fn().mockResolvedValue(), localStorage: new FakeLocalStorage(), resetPersistence, waitForSync: async () => true });
+    expect(resetPersistence).toHaveBeenCalled();
+  });
+
+  it('finishes when the persistence reset never settles', async () => {
+    const result = await Promise.race([
+      signOutAndClear({
+        signOut: vi.fn().mockResolvedValue(),
+        localStorage: new FakeLocalStorage(),
+        resetPersistence: () => new Promise(() => {}),
+        resetTimeoutMs: 10,
+      }).then(() => 'done'),
+      new Promise((resolve) => setTimeout(() => resolve('hung'), 200)),
+    ]);
+    expect(result).toBe('done');
+  });
 });

@@ -95,3 +95,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — build: rebuild dist for Phase 1 audit fixes — audit ref: none
 - 2026-12-08 — Phase 1 complete (98 Vitest tests, 8 Jest tests, build OK). **Pending (Will):** deploy `firestore.rules` (categorySettings delete rule, Task 2) with `./deploy-backend.sh BOT-Dev`, then `prod`; signed-in browser checks for canvas save, notes save, and sign-out.
 - 2026-12-08 — fix(categories): migrate legacy docs without a prior read and let scoped docs win — audit ref: final review I1 (Critical #2 follow-up)
+- 2026-12-08 — fix(auth): keep unsynced offline writes on sign-out and never hang the redirect — audit ref: final review I2 + M2
