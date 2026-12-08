@@ -1,10 +1,9 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
-import { isDemo } from '../lib/demo/demo-mode.js';
+import { initAppShell } from '../lib/app-shell.js';
 const { ideas, categories } = getActiveStorage();
 import { getCategoryAppearance, normalizeCategories, HEX_COLOR_PATTERN, escapeHtml, formatTime, formatTextContent, extractTags } from '../lib/utils.js';
-import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
 import { initComments, attachThread, toggleThread, cleanupComments, closeDetailPane, openInDetailPane } from './comments.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
 import { showToast } from '../lib/toast.js';
@@ -894,24 +893,8 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
-    if (!isDemo()) {
-        try {
-            const user = await ensureAuthSession({ requireAuth: true });
-            if (!user) {
-                window.location.href = 'signin.html';
-                return;
-            }
-        } catch (error) {
-            console.error('[review] Auth required but failed:', error);
-            window.location.href = 'signin.html';
-            return;
-        }
-    }
-
-    if (isDemo()) {
-        const { injectDemoBanner } = await import('../lib/demo/demo-mode.js');
-        injectDemoBanner();
-    }
+    const { user, demo } = await initAppShell({ page: 'review' });
+    if (!demo && !user) return;
 
     // Initialize thread notes module
     initComments();
@@ -1173,21 +1156,3 @@ document.addEventListener('visibilitychange', () => {
         ]).catch(console.error);
     }
 });
-
-
-// --- Theme Toggle ---
-(function() {
-    const THEME_KEY = 'bot_theme_v1';
-    const saved = localStorage.getItem(THEME_KEY) || 'dark';
-    document.documentElement.setAttribute('data-theme', saved);
-
-    const toggle = () => {
-        const current = document.documentElement.getAttribute('data-theme') || 'dark';
-        const next = current === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem(THEME_KEY, next);
-    };
-
-    document.getElementById('themeToggleSidebar')?.addEventListener('click', toggle);
-    document.getElementById('themeToggle')?.addEventListener('click', toggle);
-})();
