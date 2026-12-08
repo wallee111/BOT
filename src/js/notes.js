@@ -5,15 +5,13 @@ import "../styles/notes.css";
 
 // ── Module imports ─────────────────────────────────────────────
 import { getActiveStorage } from '../lib/storage/active-storage.js';
-import { isDemo } from '../lib/demo/demo-mode.js';
 const { pageNotes, noteFolders } = getActiveStorage();
-import { ensureAuthSession } from '../lib/auth.js';
+import { initAppShell } from '../lib/app-shell.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { showPromptDialog } from '../lib/prompt-dialog.js';
 import { escapeHtml } from '../lib/utils.js';
 import { sanitizeNoteHtml, htmlToText } from '../lib/sanitize.js';
-import { initThemeToggle } from '../lib/theme.js';
 
 // ── DOM refs ───────────────────────────────────────────────────
 
@@ -1034,25 +1032,9 @@ function wireEvents() {
 // ── Init ───────────────────────────────────────────────────────
 
 async function init() {
-    // Auth guard
-    if (!isDemo()) {
-        // ensureAuthSession throws AUTH_REQUIRED when signed out.
-        let user = null;
-        try {
-            user = await ensureAuthSession({ requireAuth: true });
-        } catch (error) {
-            console.warn('[notes] Auth required:', error);
-        }
-        if (!user) {
-            window.location.href = '/signin.html';
-            return;
-        }
-    }
-
-    if (isDemo()) {
-        const { injectDemoBanner } = await import('../lib/demo/demo-mode.js');
-        injectDemoBanner();
-    }
+    // Auth guard, demo banner, theme toggle and sync status
+    const { user, demo } = await initAppShell({ page: 'notes' });
+    if (!demo && !user) return;
 
     // Start with folders view on mobile
     setMobileView('folders');
@@ -1083,7 +1065,5 @@ window.addEventListener('pagehide', flushPendingSave);
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushPendingSave();
 });
-
-initThemeToggle();
 
 document.addEventListener('DOMContentLoaded', init);
