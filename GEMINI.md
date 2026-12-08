@@ -43,8 +43,7 @@ Decomposed from the legacy `src/lib/storage.js` monolith into a dependency-injec
 - `firestore.rules` & `firestore.indexes.json` — User-scoped security rules and composite indexes.
 - `functions/` — Firebase Cloud Functions v2 Express API (`exports.api`) authenticated via `X-API-Key` (`API_KEY` and `OWNER_USER_ID` secrets) for external AI/tool access to `ideas` and `categories`.
 - `ios/` — Capacitor 8 Xcode project.
-- `react-app/` — Early Phase-1 React 19 + TypeScript + TanStack Router scaffold (currently a static placeholder page; not connected to data or deployed).
-- `BucketofThoughts/` & `Front-end-dev/` — Standalone Python/TypeScript Claude Agent SDK CLI wrappers from earlier workflows.
+- `react-app/`, `BucketofThoughts/`, `Front-end-dev/` and `run-bot-agent.sh` — moved on 2026-12-08 to the local `experimental` branch (not pushed). Restore with `git checkout experimental -- <path>`.
 
 ## 3. Commands
 
@@ -115,3 +114,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — feat(ideas): add one idea bubble renderer and inline editor — audit ref: Roadmap P2.2
 - 2026-12-08 — fix(notes): run note saves one at a time so a late save cannot clear the busy flag — audit ref: Phase 1 final review M4, M7
 - 2026-12-08 — docs: archive the old root notes into docs/archive — audit ref: Roadmap P2.3
+- 2026-12-08 — chore: move the subprojects to the experimental branch — audit ref: Roadmap P2.3 (Will's choice)
