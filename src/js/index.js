@@ -11,7 +11,8 @@ import {
     extractTags,
     formatTextContent
 } from '../lib/utils.js';
-import { ensureAuthSession, auth } from '../lib/auth.js';
+import { auth } from '../lib/auth.js';
+import { initAppShell } from '../lib/app-shell.js';
 import { initComments, attachThread, toggleThread, cleanupComments } from './comments.js';
 import { showToast } from '../lib/toast.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
@@ -81,38 +82,8 @@ async function initialize() {
     }
 
     // 2. Auth check (runs while cached UI is already visible)
-    if (!isDemo()) {
-        try {
-            const user = await ensureAuthSession({ requireAuth: true });
-            if (!user) {
-                console.log('[index] No user found, redirecting to signin.html');
-                try {
-                    localStorage.removeItem('ideas_v1_cache');
-                    localStorage.removeItem('category_settings_v1');
-                    localStorage.removeItem('category_usage_v1');
-                    localStorage.removeItem('canvas_layouts');
-                } catch (e) { /* ignore */ }
-                window.location.href = 'signin.html';
-                return;
-            }
-            console.log('[index] User authenticated');
-        } catch (error) {
-            console.error('[index] Auth required but failed:', error);
-            try {
-                localStorage.removeItem('ideas_v1_cache');
-                localStorage.removeItem('category_settings_v1');
-                localStorage.removeItem('category_usage_v1');
-                localStorage.removeItem('canvas_layouts');
-            } catch (e) { /* ignore */ }
-            window.location.href = 'signin.html';
-            return;
-        }
-    }
-
-    if (isDemo()) {
-        const { injectDemoBanner } = await import('../lib/demo/demo-mode.js');
-        injectDemoBanner();
-    }
+    const { user, demo } = await initAppShell({ page: 'index' });
+    if (!demo && !user) return;
 
     initComments();
 
@@ -971,28 +942,3 @@ document.addEventListener('visibilitychange', () => {
 
 window.addEventListener('categoryDeleted', () => Promise.all([updateCategoryList(), refreshCategoryPalette({ force: true })]));
 window.addEventListener('categoryPaletteUpdated', () => refreshCategoryPalette({ force: true }));
-
-// --- Theme Toggle ---
-const THEME_KEY = 'bot_theme_v1';
-
-function applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem(THEME_KEY, theme);
-}
-
-function initThemeToggle() {
-    // Restore saved preference, default to dark
-    const saved = localStorage.getItem(THEME_KEY) || 'dark';
-    applyTheme(saved);
-
-    // Wire up both buttons — sidebar (desktop) + top-bar (mobile)
-    const toggle = () => {
-        const current = document.documentElement.getAttribute('data-theme') || 'dark';
-        applyTheme(current === 'dark' ? 'light' : 'dark');
-    };
-
-    document.getElementById('themeToggle')?.addEventListener('click', toggle);
-    document.getElementById('themeToggleSidebar')?.addEventListener('click', toggle);
-}
-
-initThemeToggle();
