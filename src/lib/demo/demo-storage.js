@@ -294,9 +294,17 @@ export function getDemoStorage() {
 
   const ideas = createDemoIdeas();
   const categories = createDemoCategories();
-  const pageNotes = createMemoryStore(SEED_PAGE_NOTES, {
+  const pageNotesBase = createMemoryStore(SEED_PAGE_NOTES, {
     sortFn: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
   });
+  // Match the production pageNotes.save signature and timestamp rule.
+  const pageNotes = {
+    ...pageNotesBase,
+    save: (note, { preserveTimestamp = false } = {}) => pageNotesBase.save({
+      ...note,
+      updatedAt: preserveTimestamp ? (note.updatedAt ?? Date.now()) : Date.now(),
+    }),
+  };
   const noteFoldersBase = createMemoryStore(SEED_NOTE_FOLDERS, {
     sortFn: (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
   });
@@ -306,7 +314,7 @@ export function getDemoStorage() {
     delete: async (id) => {
       const notesInFolder = pageNotes.getCached().filter((n) => n.folderId === id);
       for (const note of notesInFolder) {
-        await pageNotes.save({ ...note, folderId: null });
+        await pageNotes.save({ ...note, folderId: null }, { preserveTimestamp: true });
       }
       return noteFoldersBase.delete(id);
     },

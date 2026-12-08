@@ -66,7 +66,9 @@ export function createPageNotesStore(deps, writer) {
 
   // --- Public API ---
 
-  async function save(note) {
+  // An edit always gets a new updatedAt. Callers that only move a note
+  // (e.g. to another folder) pass { preserveTimestamp: true }.
+  async function save(note, { preserveTimestamp = false } = {}) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
 
@@ -78,7 +80,7 @@ export function createPageNotesStore(deps, writer) {
       content: note.content ?? '',
       folderId: note.folderId ?? null,
       createdAt: note.createdAt ?? now,
-      updatedAt: note.updatedAt ?? now,
+      updatedAt: preserveTimestamp ? (note.updatedAt ?? now) : now,
       userId,
     };
 

@@ -19,6 +19,18 @@ describe('createPageNotesStore', () => {
     expect(result.folderId).toBeNull();
   });
 
+  it('save stamps a new updatedAt on edit', async () => {
+    const note = await pageNotes.save({ title: 'a', content: '' });
+    const edited = await pageNotes.save({ ...note, updatedAt: 1000, title: 'b' });
+    expect(edited.updatedAt).toBeGreaterThan(1000);
+  });
+
+  it('save keeps updatedAt when preserveTimestamp is true', async () => {
+    const note = await pageNotes.save({ title: 'a', content: '' });
+    const moved = await pageNotes.save({ ...note, updatedAt: 1000, folderId: 'f1' }, { preserveTimestamp: true });
+    expect(moved.updatedAt).toBe(1000);
+  });
+
   it('subscribe emits in-memory data first', () => {
     pageNotes._setCache([
       { id: 'n1', title: 'cached', userId: 'test-user', createdAt: 100, updatedAt: 200 }

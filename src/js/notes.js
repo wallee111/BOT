@@ -514,7 +514,7 @@ async function moveNoteToFolder(targetFolderId) {
     hideMoveMenu();
 
     try {
-        await pageNotes.save({ ...note, folderId: newFolderId });
+        await pageNotes.save({ ...note, folderId: newFolderId }, { preserveTimestamp: true });
         const folderName = getFolderName(newFolderId);
         showToast(folderName ? `Moved to "${folderName}"` : 'Moved to All Notes');
     } catch (err) {
@@ -991,7 +991,7 @@ function wireEvents() {
         if (note.folderId === newFolderId) return; // already in this folder
 
         try {
-            await pageNotes.save({ ...note, folderId: newFolderId });
+            await pageNotes.save({ ...note, folderId: newFolderId }, { preserveTimestamp: true });
             const folderName = getFolderName(newFolderId);
             showToast(folderName ? `Moved to "${folderName}"` : 'Moved to All Notes');
         } catch (err) {
