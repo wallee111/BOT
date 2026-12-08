@@ -70,7 +70,7 @@ npm run cap:sync         # Build web assets and sync to ios/
    - ✅ Fixed (Phase 1 Task 4) `notes.js` is missing theme toggle listeners and `beforeunload` save flushing, and `notes.html` swaps the mobile bottom-nav order of `Canvas` and `Notes`.
 4. **Demo Mode leaks & resets (`src/js/canvas-cards.js`, `src/js/category-dropdown.js`, `src/lib/demo/demo-storage.js`, `src/js/signin.js`):**
    - ✅ Fixed (Phase 1 Task 6) `canvas-cards.js` and `category-dropdown.js` import production `storage` directly instead of `activeStorage`.
-   - `demo-storage.js` is purely in-memory, so every MPA page navigation wipes user edits back to seed data (should persist to `sessionStorage`).
+   - ✅ Fixed (Phase 1 Task 7) `demo-storage.js` is purely in-memory, so every MPA page navigation wipes user edits back to seed data (should persist to `sessionStorage`).
    - `signin.js` never calls `exitDemo()`, trapping users in Demo Mode after signing in.
 5. ✅ Fixed (Phase 1 Task 5) **Comments `skipFirst` drops remote updates (`src/lib/storage/domains/comments.js`):** When `localStorage` has cached comments, `skipFirst = true` discards the initial `onSnapshot` from Firestore, hiding remote additions/deletions.
 6. **Sign-out cache cleanup & bundle splitting (`src/js/account.js`, `vite.config.js`):** Sign-out leaves `canvas_layout_v1` and `comments_v1_cache` behind; `vite.config.js` `manualChunks` pulls shared code into a 99 kB `canvas` chunk preloaded on every page (even `signin.html`).
@@ -89,3 +89,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — fix(comments): apply the first Firestore snapshot and wait for auth before listening — audit ref: Medium §4.1
 - 2026-12-08 — fix(demo): route every page through getActiveStorage so demo never touches Firestore — audit ref: Critical #4.1 (also categories.js + categories.html demo bounce)
 - 2026-12-08 — fix(categories): stop shadowing the ideas store in loadData — audit ref: none (found during Phase 1 Task 6 verification)
+- 2026-12-08 — fix(demo): persist demo state in sessionStorage and add a Reset demo button — audit ref: Critical #4.2
