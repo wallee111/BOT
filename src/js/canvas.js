@@ -336,8 +336,10 @@ function debouncedSave() {
     saveTimer = setTimeout(saveNow, 800);
 }
 
-// Write a pending save at once when the page goes away (MPA navigation,
-// tab close, app backgrounded), so a move made just before leaving is kept.
+// Start a pending save at once when the page goes away (MPA navigation,
+// tab close, app backgrounded). The localStorage copy is written at once;
+// the Firestore write is best effort and is kept in its offline cache only
+// if the page lives long enough to queue it.
 function flushPendingSave() {
     if (!saveTimer) return;
     clearTimeout(saveTimer);

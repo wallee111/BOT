@@ -7,6 +7,7 @@ import "../styles/notes.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
 const { pageNotes, noteFolders } = getActiveStorage();
 import { initAppShell } from '../lib/app-shell.js';
+import { createSerialSaver } from '../lib/serial-saver.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { showPromptDialog } from '../lib/prompt-dialog.js';
@@ -59,7 +60,6 @@ const state = {
     mobileView: 'folders', // 'folders' | 'list' | 'editor'
 };
 
-let isSaving = false;
 let saveTimer = null;
 let searchTimer = null;
 let unsubscribeNotes = null;
@@ -293,30 +293,30 @@ function setSaveStatus(text) {
 // different note by the time the timer fires (the user switched notes).
 let pendingEdit = null;
 
+// Saves run one at a time, so a late save cannot overlap the next one.
+// The note is read when the save runs, so a queued save uses fresh fields.
+const noteSaver = createSerialSaver(async (edit) => {
+    const note = state.notes.find(n => n.id === edit.noteId);
+    if (!note) return;
+    await pageNotes.save({ ...note, title: edit.title, content: edit.content });
+});
+
 async function saveCurrentNote() {
     saveTimer = null;
     const edit = pendingEdit;
     pendingEdit = null;
     if (!edit) return;
 
-    const note = state.notes.find(n => n.id === edit.noteId);
-    if (!note) return;
-
-    isSaving = true;
     try {
-        await pageNotes.save({
-            ...note,
-            title: edit.title,
-            content: edit.content,
-        });
+        await noteSaver.run(edit, edit.noteId);
         setSaveStatus('Saved');
         setTimeout(() => setSaveStatus(''), 2000);
     } catch (err) {
+        // Writes do not wait for the server, so an error here is a real
+        // failure (not offline).
         console.error('[notes] auto-save error:', err);
-        setSaveStatus('Offline — saved locally');
+        setSaveStatus('Could not save');
         setTimeout(() => setSaveStatus(''), 3000);
-    } finally {
-        isSaving = false;
     }
 }
 
@@ -332,8 +332,10 @@ function scheduleSave() {
     saveTimer = setTimeout(saveCurrentNote, 1000);
 }
 
-// Write a pending auto-save at once when the page goes away (MPA navigation,
-// tab close, app backgrounded), so an edit made just before leaving is kept.
+// Start a pending auto-save at once when the page goes away (MPA navigation,
+// tab close, app backgrounded). This is best effort: the Firestore write is
+// kept in its offline cache only if the page lives long enough to queue it,
+// so a tab close can still lose the last second of typing.
 function flushPendingSave() {
     if (!saveTimer) return;
     clearTimeout(saveTimer);
@@ -1053,7 +1055,7 @@ async function init() {
         state.notes = notes;
         renderFolders();
         renderNotesList();
-        if (!isSaving) {
+        if (!noteSaver.isBusy()) {
             renderEditor();
         }
     });
