@@ -3,7 +3,7 @@ import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
 const { ideas, categories } = getActiveStorage();
-import { getCategoryAppearance, normalizeCategories, HEX_COLOR_PATTERN, escapeHtml, formatTime, formatTextContent } from '../lib/utils.js';
+import { getCategoryAppearance, normalizeCategories, HEX_COLOR_PATTERN, escapeHtml, formatTime, formatTextContent, extractTags } from '../lib/utils.js';
 import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
 import { initComments, attachThread, toggleThread, cleanupComments, closeDetailPane, openInDetailPane } from './comments.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
@@ -733,7 +733,7 @@ list.addEventListener('click', async e => {
         try {
             await ideas.updateText(ideaId, newValue);
             ideasCache = ideasCache.map(idea =>
-                idea.id === ideaId ? { ...idea, text: newValue } : idea
+                idea.id === ideaId ? { ...idea, text: newValue, tags: extractTags(newValue) } : idea
             );
             item.dataset.text = newValue;
             closeInlineEditor(item);

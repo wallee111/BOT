@@ -48,6 +48,16 @@ describe('demo storage persistence', () => {
     expect(Array.isArray(layout.headers)).toBe(true);
   });
 
+  it('updateText derives tags from the new text when no tags are given', async () => {
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const { ideas } = getDemoStorage();
+    const id = ideas.getCached()[0].id;
+    await ideas.updateText(id, 'edited #Alpha #beta');
+    expect(ideas.getCached().find(i => i.id === id).tags).toEqual(['alpha', 'beta']);
+    await ideas.updateText(id, 'no tags');
+    expect(ideas.getCached().find(i => i.id === id).tags).toEqual([]);
+  });
+
   it('renameCategory renames the category on ideas and keeps its color', async () => {
     const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
     const { ideas, categories } = getDemoStorage();
