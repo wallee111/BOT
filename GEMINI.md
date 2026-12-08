@@ -50,7 +50,7 @@ Decomposed from the legacy `src/lib/storage.js` monolith into a dependency-injec
 
 ```bash
 npm run dev              # Start Vite dev server on :5173
-npm test                 # Run Vitest unit suite (98 tests across 17 files)
+npm test                 # Run Vitest unit suite (111 tests across 17 files)
 npm run build            # Build MPA into dist/ and stamp build ID into dist/sw.js
 (cd functions && npm test) # Run Jest tests for Cloud Functions API
 ./deploy-backend.sh <BOT-Dev|prod> # Deploy Firestore rules & indexes safely
@@ -99,3 +99,5 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — fix(demo): fall back to seed data when saved demo state has the wrong shape — audit ref: final review I3
 - 2026-12-08 — fix(notes): save the edited note, not the one on screen, when switching notes — audit ref: final review I4
 - 2026-12-08 — fix(demo): rename the category on ideas when a demo visitor renames it — audit ref: final review I5
+- 2026-12-08 — build: rebuild dist for final-review fixes — audit ref: none
+- 2026-12-08 — Final review follow-ups deferred to Phase 2: open Canvas tab can re-write the previous user's layout after sign-out in another tab (stamp local layout with uid); unload flush is best-effort; account.html now loads the Firestore module; `review_category_filter_v1` survives sign-out; notes `isSaving` overlap; other open tabs stop syncing when sign-out clears the offline cache.
