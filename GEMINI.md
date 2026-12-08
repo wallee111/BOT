@@ -73,7 +73,24 @@ npm run cap:sync         # Build web assets and sync to ios/
    - ✅ Fixed (Phase 1 Task 7) `demo-storage.js` is purely in-memory, so every MPA page navigation wipes user edits back to seed data (should persist to `sessionStorage`).
    - ✅ Fixed (Phase 1 Task 8) `signin.js` never calls `exitDemo()`, trapping users in Demo Mode after signing in.
 5. ✅ Fixed (Phase 1 Task 5) **Comments `skipFirst` drops remote updates (`src/lib/storage/domains/comments.js`):** When `localStorage` has cached comments, `skipFirst = true` discards the initial `onSnapshot` from Firestore, hiding remote additions/deletions.
-6. ✅ Sign-out part fixed (Phase 1 Task 9; bundle splitting is Phase 2) **Sign-out cache cleanup & bundle splitting (`src/js/account.js`, `vite.config.js`):** Sign-out leaves `canvas_layout_v1` and `comments_v1_cache` behind; `vite.config.js` `manualChunks` pulls shared code into a 99 kB `canvas` chunk preloaded on every page (even `signin.html`).
+6. ✅ Fixed (sign-out: Phase 1 Task 9; bundle splitting: Phase 2 Task 5) **Sign-out cache cleanup & bundle splitting (`src/js/account.js`, `vite.config.js`):** Sign-out leaves `canvas_layout_v1` and `comments_v1_cache` behind; `vite.config.js` `manualChunks` pulls shared code into a 99 kB `canvas` chunk preloaded on every page (even `signin.html`).
+
+### Phase 2 — Hygiene (branch `phase-2-hygiene`, plan `docs/superpowers/plans/2026-12-08-audit-phase-2-hygiene.md`)
+1. ✅ `dist/` is not in Git; `firebase deploy --only hosting` builds first (Task 1).
+2. ✅ Inline edits derive hashtags from the new text on every page; Review uses live category updates, no 30 s poll (Task 2, §4.5).
+3. ✅ Categories page counts every category of an idea (Task 3, §4.4).
+4. ✅ `#text` allows 10 000 characters; `signin.html` applies the saved theme (Task 4, §4.6).
+5. ✅ `signin.html` loads no Firestore or canvas code; the service worker precaches every page and hashed asset (Task 5, §4.7, §4.8).
+6. ✅ Sign-out reaches other open tabs; Canvas ignores another user's local layout; Account loads Firestore only when needed (Task 6, Phase 1 review M2/M3/M5/M6).
+7. ✅ One app shell (`src/lib/app-shell.js`) for the auth guard, demo banner, theme and `#sidebarSync` status on every page (Task 7).
+8. ✅ One nav order on every page; Categories is the 6th bottom-nav item (Task 8).
+9. ✅ One idea bubble and inline editor (`src/lib/idea-bubble.js`) for Capture, Review and Canvas (Task 9).
+10. ✅ Note saves run one at a time (`src/lib/serial-saver.js`); unload-flush comments say "best effort" (Task 10, Phase 1 review M4/M7).
+11. ✅ Old root notes are in `docs/archive/` (Task 11).
+12. ✅ `react-app/`, `BucketofThoughts/`, `Front-end-dev/`, `run-bot-agent.sh` are on the local `experimental` branch (Task 12).
+13. ✅ Firebase web config comes from `.env.production` / `.env.development`; `npm run dev` uses BOT-Dev (Task 13, §4.9).
+14. ⏸ Skipped: Firestore rules unit tests (Task 14). This machine has no Java runtime, which the Firestore emulator needs.
+15. ⏸ Skipped: Cloud Functions schema drift (Task 15, §4.10). It waits for PR #6 (`chore/functions-sdk-upgrade`) to merge.
 
 ## 5. Changelog
 
@@ -117,3 +134,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — docs: archive the old root notes into docs/archive — audit ref: Roadmap P2.3
 - 2026-12-08 — chore: move the subprojects to the experimental branch — audit ref: Roadmap P2.3 (Will's choice)
 - 2026-12-08 — feat(config): read the Firebase config from .env files; dev uses BOT-Dev — audit ref: Roadmap P2.4 (Will's choice)
+- 2026-12-08 — Phase 2 complete except Tasks 14 (needs Java) and 15 (waits for PR #6) — 188 Vitest tests, 8 Jest tests, build OK. **Pending (Will):** signed-in browser checks; BOT-Dev Google sign-in from localhost.
