@@ -778,10 +778,10 @@ async function loadData(options = {}) {
     try {
         // Get all ideas and build category stats
         const rawIdeas = await ideas.getAll({ force: options.force });
-        const ideas = Array.isArray(rawIdeas) ? rawIdeas : [];
+        const allIdeas = Array.isArray(rawIdeas) ? rawIdeas : [];
         // Split active vs archived
-        const activeIdeas = ideas.filter(i => !i.archived);
-        const archivedIdeas = ideas.filter(i => i.archived);
+        const activeIdeas = allIdeas.filter(i => !i.archived);
+        const archivedIdeas = allIdeas.filter(i => i.archived);
 
         const activeCategoryStats = {};
         const archivedCategoryStats = {};

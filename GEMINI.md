@@ -88,3 +88,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — fix(notes): redirect when signed out, wire theme toggle, flush save on pagehide, fix nav order — audit ref: Critical #3.1, #3.3, Medium §4.3
 - 2026-12-08 — fix(comments): apply the first Firestore snapshot and wait for auth before listening — audit ref: Medium §4.1
 - 2026-12-08 — fix(demo): route every page through getActiveStorage so demo never touches Firestore — audit ref: Critical #4.1 (also categories.js + categories.html demo bounce)
+- 2026-12-08 — fix(categories): stop shadowing the ideas store in loadData — audit ref: none (found during Phase 1 Task 6 verification)
