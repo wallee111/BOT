@@ -5,7 +5,7 @@ import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
 const { ideas, categories, canvas } = getActiveStorage();
 import { getCategoryAppearance, escapeHtml } from '../lib/utils.js';
-import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
+import { getCurrentUserId, ensureAuthSession, auth } from '../lib/auth.js';
 import { showToast } from '../lib/toast.js';
 import { createCanvasEngine } from './canvas-engine.js';
 import { createCardManager } from './canvas-cards.js';
@@ -69,7 +69,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 2. Render cached data INSTANTLY (before auth resolves)
     if (!isDemo()) {
-        const cachedLayout = JSON.parse(localStorage.getItem('canvas_layout_v1') || 'null');
+        const storedLayout = JSON.parse(localStorage.getItem('canvas_layout_v1') || 'null');
+        // Use the cached layout only when it belongs to the signed-in user
+        // (the canvas store stamps it with userId).
+        const cachedLayout = storedLayout && auth.currentUser && storedLayout.userId === auth.currentUser.uid
+            ? storedLayout
+            : null;
         const cachedIdeas = ideas.getCached();
         const cachedPalette = JSON.parse(localStorage.getItem('category_settings_v1') || '{}');
 

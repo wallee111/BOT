@@ -35,10 +35,18 @@ function normalizeCanvasLayout(data) {
 export function createCanvasStore(deps) {
   const { firestore, auth, localStorage } = deps;
 
-  function readFromLocal() {
+  // The local copy is stamped with the user it belongs to. An open Canvas
+  // tab can still save after its user signed out in another tab; the stamp
+  // stops the next user from loading that layout. Saves stamp it at once
+  // (no await), so the unload flush still writes synchronously.
+  let lastKnownUserId = null;
+
+  function readFromLocal(userId) {
     try {
       const stored = localStorage.getItem(LOCAL_CANVAS_KEY);
-      return stored ? normalizeCanvasLayout(JSON.parse(stored)) : null;
+      if (!stored || !userId) return null;
+      const data = JSON.parse(stored);
+      return data?.userId === userId ? normalizeCanvasLayout(data) : null;
     } catch {
       return null;
     }
@@ -46,14 +54,13 @@ export function createCanvasStore(deps) {
 
   function writeToLocal(layout) {
     try {
-      localStorage.setItem(LOCAL_CANVAS_KEY, JSON.stringify(layout));
+      localStorage.setItem(LOCAL_CANVAS_KEY, JSON.stringify({ ...layout, userId: lastKnownUserId }));
     } catch {
       // ignore
     }
   }
 
-  async function fetchFromFirestore() {
-    const userId = await auth.getCurrentUserId();
+  async function fetchFromFirestore(userId) {
     if (!userId) return null;
     const docRef = firestore.doc('canvasLayouts', userId);
     const snap = await firestore.getDoc(docRef);
@@ -62,9 +69,16 @@ export function createCanvasStore(deps) {
   }
 
   async function load() {
-    const local = readFromLocal();
+    let userId = null;
     try {
-      const remote = await fetchFromFirestore();
+      userId = await auth.getCurrentUserId();
+    } catch {
+      // treat as signed out
+    }
+    if (userId) lastKnownUserId = userId;
+    const local = readFromLocal(userId);
+    try {
+      const remote = await fetchFromFirestore(userId);
       if (remote) return remote;
     } catch {
       // fall through to local
@@ -81,6 +95,7 @@ export function createCanvasStore(deps) {
     try {
       const userId = await auth.getCurrentUserId();
       if (!userId) return;
+      lastKnownUserId = userId;
       const docRef = firestore.doc('canvasLayouts', userId);
       // firestore.rules require userId on create of canvasLayouts/{userId}.
       await firestore.setDoc(docRef, { ...normalized, userId });
@@ -94,6 +109,7 @@ export function createCanvasStore(deps) {
 
     auth.getCurrentUserId().then(userId => {
       if (!userId) return;
+      lastKnownUserId = userId;
       const docRef = firestore.doc('canvasLayouts', userId);
       unsubscribe = firestore.onSnapshot(docRef, (snap) => {
         if (!snap.exists()) {

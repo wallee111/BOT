@@ -8,7 +8,7 @@ import {
 } from '../lib/auth.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { signOutAndClear } from '../lib/sign-out.js';
-import { resetLocalPersistence, waitForPendingWritesWithin } from '../lib/storage/active-storage.js';
+import { resetLocalPersistence, waitForPendingWritesWithin } from '../lib/storage/persistence.js';
 
 const userEmailDisplay = document.getElementById('userEmailDisplay');
 const signOutBtn = document.getElementById('signOutBtn');

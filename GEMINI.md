@@ -109,3 +109,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — fix(ui): allow 10000-character ideas and apply the saved theme on sign-in — audit ref: Medium §4.6
 - 2026-12-08 — perf(build): keep Firestore and canvas code out of the sign-in page bundle — audit ref: Roadmap P2.1, Medium §4.7 — signin.html JS 566 kB (173 kB gzip) → 198 kB (66 kB gzip)
 - 2026-12-08 — fix(sw): precache every page and hashed asset from the build output — audit ref: Roadmap P2.1, Medium §4.8 — 38 URLs; checked offline with the preview server stopped
+- 2026-12-08 — fix(auth): tell other tabs about sign-out and ignore another user's canvas layout — audit ref: Phase 1 final review M3, M5, M6 (M2 remainder: the signal is used by the app shell in Task 7)
