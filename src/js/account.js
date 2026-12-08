@@ -2,7 +2,7 @@ import "../styles/account.css";
 import "../styles/main.css";
 import "../styles/style.v1.css";
 import { getCurrentUserProfile, signOutUser } from '../lib/auth.js';
-import { initAppShell } from '../lib/app-shell.js';
+import { initAppShell, onDomReady } from '../lib/app-shell.js';
 import { initThemeToggle, THEME_CHANGE_EVENT } from '../lib/theme.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { signOutAndClear } from '../lib/sign-out.js';
@@ -51,7 +51,7 @@ if (signOutBtn) {
   });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+onDomReady(() => {
   loadProfile().catch((error) => {
     console.error('[account] Unable to load profile', error);
     window.location.href = 'signin.html';

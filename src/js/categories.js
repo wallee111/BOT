@@ -1,7 +1,7 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
-import { initAppShell } from '../lib/app-shell.js';
+import { initAppShell, onDomReady } from '../lib/app-shell.js';
 const { ideas, categories } = getActiveStorage();
 import { getReadableTextColor, HEX_COLOR_PATTERN, escapeHtml } from '../lib/utils.js';
 import { countIdeasByCategory } from '../lib/category-stats.js';
@@ -926,7 +926,7 @@ window.addEventListener('resize', () => {
 });
 
 // Initialize the page
-document.addEventListener('DOMContentLoaded', async () => {
+onDomReady(async () => {
     const { user, demo } = await initAppShell({ page: 'categories' });
     if (!demo && !user) return;
     await loadData();

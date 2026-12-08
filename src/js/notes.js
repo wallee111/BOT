@@ -6,7 +6,7 @@ import "../styles/notes.css";
 // ── Module imports ─────────────────────────────────────────────
 import { getActiveStorage } from '../lib/storage/active-storage.js';
 const { pageNotes, noteFolders } = getActiveStorage();
-import { initAppShell } from '../lib/app-shell.js';
+import { initAppShell, onDomReady } from '../lib/app-shell.js';
 import { createSerialSaver } from '../lib/serial-saver.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
@@ -1068,4 +1068,4 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushPendingSave();
 });
 
-document.addEventListener('DOMContentLoaded', init);
+onDomReady(init);

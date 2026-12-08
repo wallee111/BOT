@@ -1,7 +1,7 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
-import { initAppShell } from '../lib/app-shell.js';
+import { initAppShell, onDomReady } from '../lib/app-shell.js';
 import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } from '../lib/idea-bubble.js';
 const { ideas, categories } = getActiveStorage();
 import { normalizeCategories, extractTags } from '../lib/utils.js';
@@ -783,7 +783,7 @@ document.addEventListener('click', event => {
     closeSwipeItem(swipeState.openItem);
 });
 
-document.addEventListener('DOMContentLoaded', async () => {
+onDomReady(async () => {
     const { user, demo } = await initAppShell({ page: 'review' });
     if (!demo && !user) return;
 

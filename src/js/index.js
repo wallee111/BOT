@@ -5,7 +5,7 @@ import { isDemo } from '../lib/demo/demo-mode.js';
 const { ideas, categories } = getActiveStorage();
 import { escapeHtml, extractTags, formatTextContent } from '../lib/utils.js';
 import { auth } from '../lib/auth.js';
-import { initAppShell } from '../lib/app-shell.js';
+import { initAppShell, onDomReady } from '../lib/app-shell.js';
 import { initComments, attachThread, toggleThread, cleanupComments } from './comments.js';
 import { showToast } from '../lib/toast.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
@@ -107,7 +107,7 @@ async function initialize() {
     });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+onDomReady(() => {
     initialize().catch(console.error);
     initQuickCapture();
     initHiddenToggle();

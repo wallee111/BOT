@@ -33,6 +33,19 @@ function startSyncStatus(deps, options) {
 }
 
 /**
+ * Run `fn` once the HTML document is parsed. Safe for modules whose
+ * dependency graph uses top-level `await` (where `DOMContentLoaded` may have
+ * already fired before the entry module finishes evaluating).
+ */
+export function onDomReady(fn, doc = document) {
+  if (doc.readyState === 'loading') {
+    doc.addEventListener('DOMContentLoaded', fn, { once: true });
+  } else {
+    fn();
+  }
+}
+
+/**
  * @param {{ page: string, requireAuth?: boolean, trackPendingWrites?: boolean, deps?: object }} options
  * @returns {Promise<{ user: object|null, demo: boolean }>}
  */

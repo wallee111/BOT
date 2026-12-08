@@ -6,7 +6,7 @@ import { isDemo } from '../lib/demo/demo-mode.js';
 const { ideas, categories, canvas } = getActiveStorage();
 import { getCategoryAppearance, escapeHtml } from '../lib/utils.js';
 import { auth } from '../lib/auth.js';
-import { initAppShell } from '../lib/app-shell.js';
+import { initAppShell, onDomReady } from '../lib/app-shell.js';
 import { showToast } from '../lib/toast.js';
 import { createCanvasEngine } from './canvas-engine.js';
 import { createCardManager } from './canvas-cards.js';
@@ -55,7 +55,7 @@ let layoutLoaded = false;
 
 // ── Init ────────────────────────────────────────────────────────
 
-document.addEventListener('DOMContentLoaded', async () => {
+onDomReady(async () => {
     // 1. Init engine immediately (no data dependency)
     engine = createCanvasEngine(viewportEl, surfaceEl, {
         onViewportChange: ({ zoom }) => {
