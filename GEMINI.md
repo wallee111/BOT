@@ -107,3 +107,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — perf(review): use live category updates in place of a 30 s poll and a second ideas fetch — audit ref: Medium §4.5
 - 2026-12-08 — fix(categories): count every category of an idea, not only the first — audit ref: Medium §4.4
 - 2026-12-08 — fix(ui): allow 10000-character ideas and apply the saved theme on sign-in — audit ref: Medium §4.6
+- 2026-12-08 — perf(build): keep Firestore and canvas code out of the sign-in page bundle — audit ref: Roadmap P2.1, Medium §4.7 — signin.html JS 566 kB (173 kB gzip) → 198 kB (66 kB gzip)

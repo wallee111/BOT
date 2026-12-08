@@ -17,19 +17,21 @@ export default defineConfig({
             input: htmlFiles,
             output: {
                 // Manual chunk splitting for better caching
+                // Only vendor code is split by hand. App code is left to Rollup,
+                // so a page loads only the modules it imports. (A hand-made
+                // 'canvas' chunk pulled shared helpers in, and sign-in loaded it.)
                 manualChunks(id) {
-                    // Firebase packages in separate chunk
+                    // Firestore in its own chunk: sign-in needs only app + auth.
+                    if (id.includes('node_modules/@firebase/firestore') || id.includes('node_modules/firebase/firestore')) {
+                        return 'vendor-firestore';
+                    }
+                    // Other Firebase packages (app, auth)
                     if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
                         return 'vendor-firebase';
                     }
                     // Other vendor dependencies
                     if (id.includes('node_modules')) {
                         return 'vendor';
-                    }
-                    // Canvas-related code in separate chunk
-                    if (id.includes('canvas-engine') || id.includes('canvas-cards') ||
-                        id.includes('canvas-headers') || id.includes('canvas-selection')) {
-                        return 'canvas';
                     }
                 },
                 // Optimize chunk naming for better caching
