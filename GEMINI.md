@@ -50,7 +50,7 @@ Decomposed from the legacy `src/lib/storage.js` monolith into a dependency-injec
 
 ```bash
 npm run dev              # Start Vite dev server on :5173
-npm test                 # Run Vitest unit suite (70 tests across 10 files)
+npm test                 # Run Vitest unit suite (98 tests across 17 files)
 npm run build            # Build MPA into dist/ and stamp build ID into dist/sw.js
 (cd functions && npm test) # Run Jest tests for Cloud Functions API
 ./deploy-backend.sh <BOT-Dev|prod> # Deploy Firestore rules & indexes safely
@@ -92,3 +92,5 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — fix(demo): persist demo state in sessionStorage and add a Reset demo button — audit ref: Critical #4.2
 - 2026-12-08 — fix(demo): exit demo mode on sign-in and show Sign in in place of Account — audit ref: Critical #4.3
 - 2026-12-08 — fix(auth): clear all per-user caches and Firestore persistence on sign-out — audit ref: Medium §4.2, Roadmap P1.3
+- 2026-12-08 — build: rebuild dist for Phase 1 audit fixes — audit ref: none
+- 2026-12-08 — Phase 1 complete (98 Vitest tests, 8 Jest tests, build OK). **Pending (Will):** deploy `firestore.rules` (categorySettings delete rule, Task 2) with `./deploy-backend.sh BOT-Dev`, then `prod`; signed-in browser checks for canvas save, notes save, and sign-out.
