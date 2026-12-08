@@ -70,7 +70,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 2. Render cached data INSTANTLY (before auth resolves)
     if (!isDemo()) {
         const cachedLayout = JSON.parse(localStorage.getItem('canvas_layout_v1') || 'null');
-        const cachedIdeas = JSON.parse(localStorage.getItem('ideas_v1_cache') || '[]');
+        const cachedIdeas = ideas.getCached();
         const cachedPalette = JSON.parse(localStorage.getItem('category_settings_v1') || '{}');
 
         if (cachedLayout) {

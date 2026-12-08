@@ -7,6 +7,8 @@ import {
   signOutUser
 } from '../lib/auth.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
+import { signOutAndClear } from '../lib/sign-out.js';
+import { resetLocalPersistence } from '../lib/storage/active-storage.js';
 
 const userEmailDisplay = document.getElementById('userEmailDisplay');
 const signOutBtn = document.getElementById('signOutBtn');
@@ -47,11 +49,8 @@ if (signOutBtn) {
     const confirmed = await showConfirmDialog('Sign out of your account?', { confirmLabel: 'Sign Out', tone: 'default' });
     if (!confirmed) return;
     try {
-      await signOutUser();
+      await signOutAndClear({ signOut: signOutUser, localStorage, resetPersistence: resetLocalPersistence });
     } finally {
-      localStorage.removeItem('ideas_v1_cache');
-      localStorage.removeItem('category_settings_v1');
-      localStorage.removeItem('category_usage_v1');
       window.location.href = 'signin.html';
     }
   });

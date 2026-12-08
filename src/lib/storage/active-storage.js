@@ -9,3 +9,6 @@ import { getDemoStorage } from '../demo/demo-storage.js';
 export function getActiveStorage() {
   return isDemo() ? getDemoStorage() : storage;
 }
+
+// Re-exported so page modules (account.js) never import ./index.js directly.
+export { resetLocalPersistence } from './index.js';

@@ -2,6 +2,7 @@ import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   collection, doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc,
   writeBatch, query, where, onSnapshot, deleteField, addDoc, orderBy, limit, Timestamp,
+  terminate, clearIndexedDbPersistence,
 } from 'firebase/firestore';
 import { app } from '../firebase.js';
 import { getCurrentUserId } from '../auth.js';
@@ -40,6 +41,15 @@ const firestoreAdapter = {
   deleteField: () => deleteField(),
   Timestamp,
 };
+
+// Delete this browser's Firestore offline cache (used on sign-out).
+// terminate() first: the cache can only be cleared while no instance is
+// running. Rejects with 'failed-precondition' if another tab still has
+// Firestore open; callers treat that as non-fatal.
+export async function resetLocalPersistence() {
+  await terminate(db);
+  await clearIndexedDbPersistence(db);
+}
 
 export const storage = createStorage({
   firestore: firestoreAdapter,

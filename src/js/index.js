@@ -64,7 +64,7 @@ async function initialize() {
 
     // 1. Render cached data IMMEDIATELY (before auth) for instant first paint
     //    Only show cache if Firebase has a current user (prevents cross-user data leak)
-    const cachedIdeas = (isDemo() || auth.currentUser) ? JSON.parse(localStorage.getItem('ideas_v1_cache') || '[]') : [];
+    const cachedIdeas = (isDemo() || auth.currentUser) ? ideas.getCached() : [];
     const cachedPalette = (isDemo() || auth.currentUser) ? JSON.parse(localStorage.getItem('category_settings_v1') || '{}') : {};
     if (cachedIdeas.length) {
         state.categoryPalette = cachedPalette;
