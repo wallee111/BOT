@@ -5,7 +5,8 @@ import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
 const { ideas, categories, canvas } = getActiveStorage();
 import { getCategoryAppearance, escapeHtml } from '../lib/utils.js';
-import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
+import { auth } from '../lib/auth.js';
+import { initAppShell } from '../lib/app-shell.js';
 import { showToast } from '../lib/toast.js';
 import { createCanvasEngine } from './canvas-engine.js';
 import { createCardManager } from './canvas-cards.js';
@@ -69,7 +70,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 2. Render cached data INSTANTLY (before auth resolves)
     if (!isDemo()) {
-        const cachedLayout = JSON.parse(localStorage.getItem('canvas_layout_v1') || 'null');
+        const storedLayout = JSON.parse(localStorage.getItem('canvas_layout_v1') || 'null');
+        // Use the cached layout only when it belongs to the signed-in user
+        // (the canvas store stamps it with userId).
+        const cachedLayout = storedLayout && auth.currentUser && storedLayout.userId === auth.currentUser.uid
+            ? storedLayout
+            : null;
         const cachedIdeas = ideas.getCached();
         const cachedPalette = JSON.parse(localStorage.getItem('category_settings_v1') || '{}');
 
@@ -162,24 +168,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     overlayDragCtrl = createOverlayDragController(addOverlay, viewportEl);
 
     // 6. Auth check (UI is already showing cached data)
-    if (!isDemo()) {
-        try {
-            const user = await ensureAuthSession({ requireAuth: true });
-            if (!user) {
-                window.location.href = 'signin.html';
-                return;
-            }
-        } catch (error) {
-            console.error('[canvas] Auth required but failed:', error);
-            window.location.href = 'signin.html';
-            return;
-        }
-    }
-
-    if (isDemo()) {
-        const { injectDemoBanner } = await import('../lib/demo/demo-mode.js');
-        injectDemoBanner();
-    }
+    const { user, demo } = await initAppShell({ page: 'canvas' });
+    if (!demo && !user) return;
 
     // 7. Load fresh data from Firestore (reconcile with cache)
     const [savedLayout, palette] = await Promise.all([
@@ -346,8 +336,10 @@ function debouncedSave() {
     saveTimer = setTimeout(saveNow, 800);
 }
 
-// Write a pending save at once when the page goes away (MPA navigation,
-// tab close, app backgrounded), so a move made just before leaving is kept.
+// Start a pending save at once when the page goes away (MPA navigation,
+// tab close, app backgrounded). The localStorage copy is written at once;
+// the Firestore write is best effort and is kept in its offline cache only
+// if the page lives long enough to queue it.
 function flushPendingSave() {
     if (!saveTimer) return;
     clearTimeout(saveTimer);
@@ -621,20 +613,3 @@ function closeThreadPanel() {
         triggerToReturn.focus();
     }
 }
-
-// --- Theme Toggle ---
-(function() {
-    const THEME_KEY = 'bot_theme_v1';
-    const saved = localStorage.getItem(THEME_KEY) || 'dark';
-    document.documentElement.setAttribute('data-theme', saved);
-
-    const toggle = () => {
-        const current = document.documentElement.getAttribute('data-theme') || 'dark';
-        const next = current === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem(THEME_KEY, next);
-    };
-
-    document.getElementById('themeToggleSidebar')?.addEventListener('click', toggle);
-    document.getElementById('themeToggle')?.addEventListener('click', toggle);
-})();

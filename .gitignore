@@ -80,3 +80,6 @@ node_modules/
 
 # Superpowers brainstorm scratch
 .superpowers/
+
+# Build output (built by npm run build and by the hosting predeploy hook)
+dist/

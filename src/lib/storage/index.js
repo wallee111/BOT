@@ -60,6 +60,12 @@ export function waitForPendingWritesWithin(ms = 2000) {
     .finally(() => clearTimeout(timer));
 }
 
+// Resolves when every local write has reached the server (used by the
+// sync status). Never resolves while offline.
+export function waitForAllPendingWrites() {
+  return waitForPendingWrites(db);
+}
+
 export const storage = createStorage({
   firestore: firestoreAdapter,
   auth: { getCurrentUserId },

@@ -11,7 +11,24 @@ export const USER_DATA_KEYS = [
   'category_settings_v1_ts',
   'category_usage_v1',
   'ideas_mutation_queue_v1', // legacy write queue
+  'review_category_filter_v1',
 ];
+
+// signOutAndClear writes Date.now() here. Other tabs get a 'storage' event
+// and leave the signed-in pages (see watchSignOutFromOtherTabs).
+export const SIGN_OUT_SIGNAL_KEY = 'bot_signed_out_at';
+
+/**
+ * Call onSignedOut() when another tab of this browser signs out.
+ * @returns {() => void} stops watching
+ */
+export function watchSignOutFromOtherTabs({ window, onSignedOut }) {
+  const handler = (event) => {
+    if (event.key === SIGN_OUT_SIGNAL_KEY) onSignedOut();
+  };
+  window.addEventListener('storage', handler);
+  return () => window.removeEventListener('storage', handler);
+}
 
 export function clearLocalUserData(localStorage) {
   for (const key of USER_DATA_KEYS) {
@@ -57,6 +74,11 @@ export async function signOutAndClear({
     await signOut();
   } finally {
     clearLocalUserData(localStorage);
+    try {
+      localStorage.setItem(SIGN_OUT_SIGNAL_KEY, String(Date.now()));
+    } catch {
+      // storage full or blocked: other tabs find out on their next auth check
+    }
     if (!synced) {
       console.warn('[sign-out] Unsynced writes remain; keeping the Firestore offline cache.');
     } else {

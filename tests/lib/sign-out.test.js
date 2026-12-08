@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { USER_DATA_KEYS, clearLocalUserData, signOutAndClear } from '../../src/lib/sign-out.js';
+import { USER_DATA_KEYS, clearLocalUserData, signOutAndClear, SIGN_OUT_SIGNAL_KEY, watchSignOutFromOtherTabs } from '../../src/lib/sign-out.js';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { FakeLocalStorage } from '../helpers/fake-local-storage.js';
 
 describe('sign-out cleanup', () => {
@@ -67,5 +69,55 @@ describe('sign-out cleanup', () => {
       new Promise((resolve) => setTimeout(() => resolve('hung'), 200)),
     ]);
     expect(result).toBe('done');
+  });
+  it('clearLocalUserData removes the Review category filter (M6)', () => {
+    const ls = new FakeLocalStorage();
+    ls.setItem('review_category_filter_v1', '["Work"]');
+    clearLocalUserData(ls);
+    expect(ls.getItem('review_category_filter_v1')).toBeNull();
+  });
+
+  it('signOutAndClear tells other tabs with the sign-out signal key', async () => {
+    const ls = new FakeLocalStorage();
+    await signOutAndClear({ signOut: vi.fn().mockResolvedValue(), localStorage: ls, resetPersistence: vi.fn().mockResolvedValue() });
+    expect(SIGN_OUT_SIGNAL_KEY).toBe('bot_signed_out_at');
+    expect(Number(ls.getItem(SIGN_OUT_SIGNAL_KEY))).toBeGreaterThan(0);
+  });
+
+  describe('watchSignOutFromOtherTabs', () => {
+    const storageEvent = (key) => Object.assign(new Event('storage'), { key });
+
+    it('calls onSignedOut when another tab signs out', () => {
+      const win = new EventTarget();
+      const onSignedOut = vi.fn();
+      watchSignOutFromOtherTabs({ window: win, onSignedOut });
+      win.dispatchEvent(storageEvent('bot_signed_out_at'));
+      expect(onSignedOut).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores other storage keys', () => {
+      const win = new EventTarget();
+      const onSignedOut = vi.fn();
+      watchSignOutFromOtherTabs({ window: win, onSignedOut });
+      win.dispatchEvent(storageEvent('bot_theme_v1'));
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
+
+    it('stops after the returned function runs', () => {
+      const win = new EventTarget();
+      const onSignedOut = vi.fn();
+      const stop = watchSignOutFromOtherTabs({ window: win, onSignedOut });
+      stop();
+      win.dispatchEvent(storageEvent('bot_signed_out_at'));
+      expect(onSignedOut).not.toHaveBeenCalled();
+    });
+  });
+
+  it('account.js does not load the Firestore module at start (M5)', () => {
+    const root = resolve(__dirname, '../..');
+    const account = readFileSync(resolve(root, 'src/js/account.js'), 'utf8');
+    expect(account).not.toContain('active-storage.js');
+    const persistence = readFileSync(resolve(root, 'src/lib/storage/persistence.js'), 'utf8');
+    expect(persistence).not.toMatch(/^import .*from '\.\/index\.js'/m);
   });
 });

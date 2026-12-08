@@ -8,6 +8,8 @@
 // snapshot then reverts the local change.
 
 export const WRITE_FAILED_EVENT = 'bot:write-failed';
+// Sent when a write starts, so the sync status can show "Saving…".
+export const WRITE_STARTED_EVENT = 'bot:write-started';
 
 // Queue written by the previous app version (localStorage, all domains).
 export const LEGACY_QUEUE_KEY = 'ideas_mutation_queue_v1';
@@ -35,6 +37,7 @@ export function createWriteRunner(deps) {
     }
     applyLocal?.();
     start(type, payload);
+    emitEvent(WRITE_STARTED_EVENT, { type });
     return { queued: false };
   }
 

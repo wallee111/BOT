@@ -59,6 +59,43 @@ describe('createCanvasStore', () => {
     await vi.waitFor(() => expect(callback).toHaveBeenCalled());
   });
 
+  describe('local copy belongs to one user (M3)', () => {
+    const workLayout = { cards: [{ categoryName: 'work', x: 1, y: 2, width: 100, bodyHeight: 50 }], headers: [], viewport: { panX: 0, panY: 0, zoom: 1 } };
+
+    it('load ignores a local layout saved for another user', async () => {
+      deps.localStorage.setItem('canvas_layout_v1', JSON.stringify({ ...workLayout, userId: 'other' }));
+      expect((await canvas.load()).cards).toEqual([]);
+    });
+
+    it('load ignores a local layout with no user stamp', async () => {
+      deps.localStorage.setItem('canvas_layout_v1', JSON.stringify(workLayout));
+      expect((await canvas.load()).cards).toEqual([]);
+    });
+
+    it('load uses the local layout of the current user when Firestore has none', async () => {
+      deps.localStorage.setItem('canvas_layout_v1', JSON.stringify({ ...workLayout, userId: 'test-user' }));
+      expect((await canvas.load()).cards[0].categoryName).toBe('work');
+    });
+
+    it('save stamps the local copy at once with the user from load', async () => {
+      await canvas.load();
+      canvas.save(workLayout);
+      expect(JSON.parse(deps.localStorage.getItem('canvas_layout_v1')).userId).toBe('test-user');
+    });
+
+    it('a save after sign-out in another tab is not shown to the next user', async () => {
+      let uid = 'user-a';
+      const shared = createTestDeps({ auth: { getCurrentUserId: async () => uid } });
+      const tabA = createCanvasStore(shared);
+      await tabA.load();
+      uid = null; // user A signs out in another tab
+      await tabA.save(workLayout);
+      uid = 'user-b';
+      const tabB = createCanvasStore(shared);
+      expect((await tabB.load()).cards).toEqual([]);
+    });
+  });
+
   it('normalizes viewport zoom to valid range', async () => {
     deps.firestore._seed('canvasLayouts', 'test-user', {
       cards: [], headers: [], viewport: { panX: 0, panY: 0, zoom: 999 },

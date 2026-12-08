@@ -3,19 +3,14 @@ import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
 const { ideas, categories } = getActiveStorage();
-import {
-    escapeHtml,
-    getCategoryAppearance,
-    formatTime,
-    normalizeCategories,
-    extractTags,
-    formatTextContent
-} from '../lib/utils.js';
-import { ensureAuthSession, auth } from '../lib/auth.js';
+import { escapeHtml, extractTags, formatTextContent } from '../lib/utils.js';
+import { auth } from '../lib/auth.js';
+import { initAppShell } from '../lib/app-shell.js';
 import { initComments, attachThread, toggleThread, cleanupComments } from './comments.js';
 import { showToast } from '../lib/toast.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
 import { initSwipeGestures } from './idea-bubble.js';
+import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } from '../lib/idea-bubble.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 
 // --- Constants ---
@@ -81,38 +76,8 @@ async function initialize() {
     }
 
     // 2. Auth check (runs while cached UI is already visible)
-    if (!isDemo()) {
-        try {
-            const user = await ensureAuthSession({ requireAuth: true });
-            if (!user) {
-                console.log('[index] No user found, redirecting to signin.html');
-                try {
-                    localStorage.removeItem('ideas_v1_cache');
-                    localStorage.removeItem('category_settings_v1');
-                    localStorage.removeItem('category_usage_v1');
-                    localStorage.removeItem('canvas_layouts');
-                } catch (e) { /* ignore */ }
-                window.location.href = 'signin.html';
-                return;
-            }
-            console.log('[index] User authenticated');
-        } catch (error) {
-            console.error('[index] Auth required but failed:', error);
-            try {
-                localStorage.removeItem('ideas_v1_cache');
-                localStorage.removeItem('category_settings_v1');
-                localStorage.removeItem('category_usage_v1');
-                localStorage.removeItem('canvas_layouts');
-            } catch (e) { /* ignore */ }
-            window.location.href = 'signin.html';
-            return;
-        }
-    }
-
-    if (isDemo()) {
-        const { injectDemoBanner } = await import('../lib/demo/demo-mode.js');
-        injectDemoBanner();
-    }
+    const { user, demo } = await initAppShell({ page: 'index' });
+    if (!demo && !user) return;
 
     initComments();
 
@@ -554,99 +519,10 @@ function computeCategoryUsage(ideas) {
     });
 }
 
-const PRIORITY_BADGES = {
-    urgent: '\u{1F534}',
-    high: '\u{1F7E0}',
-    medium: '\u{1F7E1}',
-    low: '\u26AA'
-};
-const PRIORITY_CYCLE = ['', 'urgent', 'high', 'medium', 'low'];
-
 function buildIdeaElement(idea, { hiddenView = false } = {}) {
-    const ideaEl = document.createElement('div');
-    ideaEl.className = 'idea-bubble';
-    if (idea.pinned) ideaEl.classList.add('is-pinned');
-    if (idea.priority) ideaEl.classList.add(`priority-${idea.priority}`);
-
-    const createdAt = Number(idea.createdAt) || 0;
-    const olderThanDay = (Date.now() - createdAt) > 24 * 60 * 60 * 1000;
-    const timeMarkup = olderThanDay
-        ? `${new Date(createdAt).toLocaleDateString([], { month: '2-digit', day: '2-digit' })} ${formatTime(createdAt)}`
-        : formatTime(createdAt);
-
-    const currentPriority = idea.priority || '';
-    const priorityEmoji = PRIORITY_BADGES[currentPriority] || '\u26AB';
-    const priorityTitle = currentPriority
-        ? `${currentPriority.charAt(0).toUpperCase() + currentPriority.slice(1)} priority - click to change`
-        : 'No priority - click to set';
-    const priorityButton = `<button type="button" class="priority-dot" data-id="${idea.id}" data-priority="${currentPriority}" title="${priorityTitle}" aria-label="${priorityTitle}">${priorityEmoji}</button>`;
-
-    const pinIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l3.5 3.5h-2v6l2.5 2.5v1.5l-4-2.3-4 2.3v-1.5L10.5 13V7H8.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"></path></svg>`;
-    const threadIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-4.5L12 21l-2.5-3.5H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8.5 9.5h7M8.5 13h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>`;
-
-    ideaEl.innerHTML = `
-        <div class="idea-body">
-            <div class="idea-header">
-                <div class="category-chip-group" data-idea-id="${idea.id}">
-                    <div class="category-chip-list"></div>
-                    <button type="button" class="category-add-btn" data-category-add-trigger="${idea.id}" aria-label="Add category" aria-haspopup="dialog"><span aria-hidden="true">+</span></button>
-                </div>
-                <div class="idea-meta">
-                    ${priorityButton}
-                    <div class="idea-time">${timeMarkup}</div>
-                </div>
-            </div>
-            <p class="idea-text">${formatTextContent(idea.text)}</p>
-            <div class="idea-footer">
-                <div class="idea-actions">
-                    <button type="button" class="idea-pin${idea.pinned ? ' is-active' : ''}" data-id="${idea.id}" data-pinned="${idea.pinned}" aria-pressed="${idea.pinned}" aria-label="${idea.pinned ? 'Unpin idea' : 'Pin idea'}">${pinIcon}</button>
-                    <button type="button" class="idea-thread" data-thread-id="${idea.id}" aria-label="Comments">${threadIcon}</button>
-                </div>
-                <button type="button" class="idea-hide" data-id="${idea.id}" data-action="${hiddenView ? 'unhide' : 'hide'}" aria-label="${hiddenView ? 'Unhide idea' : 'Hide idea'}">${hiddenView ? 'Unhide' : 'Hide'}</button>
-            </div>
-        </div>`;
-
-    renderCategoryChipElements(ideaEl.querySelector('.category-chip-list'), getIdeaCategoriesList(idea));
+    const ideaEl = renderIdeaBubble(idea, { palette: state.categoryPalette, variant: 'feed', hiddenView });
     attachThread(ideaEl, idea.id);
-
     return ideaEl;
-}
-
-function renderCategoryChipElements(container, categories) {
-    if (!container) return;
-    container.innerHTML = '';
-    const normalized = normalizeCategories(categories || []);
-    const ideaId = container.closest('.category-chip-group')?.dataset.ideaId || '';
-
-    if (!normalized.length) {
-        const chip = document.createElement('span');
-        chip.className = 'category-chip uncategorized';
-        chip.textContent = 'Uncategorized';
-        chip.dataset.categoryChip = ideaId;
-        chip.dataset.ideaId = ideaId;
-        chip.dataset.categoryName = '__uncategorized__';
-        chip.style.cursor = 'pointer';
-        container.appendChild(chip);
-        return;
-    }
-
-    normalized.forEach(cat => {
-        const appearance = getCategoryAppearance(cat, state.categoryPalette);
-        const chip = document.createElement('span');
-        chip.className = ['category-chip', appearance.classes].filter(Boolean).join(' ');
-        if (appearance?.style) {
-            appearance.style.split(';').forEach(rule => {
-                const [p, v] = rule.split(':');
-                if (p && v) chip.style.setProperty(p.trim(), v.trim());
-            });
-        }
-        chip.textContent = cat;
-        chip.dataset.categoryChip = ideaId;
-        chip.dataset.ideaId = ideaId;
-        chip.dataset.categoryName = cat;
-        chip.style.cursor = 'pointer';
-        container.appendChild(chip);
-    });
 }
 
 function renderIdeaList(container, list, { hiddenView = false } = {}) {
@@ -691,7 +567,7 @@ function renderIdeaList(container, list, { hiddenView = false } = {}) {
     });
 
     initSwipeGestures(container, {
-        onEdit: (row, ideaId) => openInlineEditor(row, ideaId),
+        onEdit: (row, ideaId) => editIdea(row, ideaId),
         onDelete: async (row, ideaId) => {
             if (!ideaId) return;
             const confirmed = await showConfirmDialog('Delete this idea permanently?');
@@ -739,64 +615,24 @@ function renderIdeaList(container, list, { hiddenView = false } = {}) {
 
 // --- Inline Editor ---
 
-function openInlineEditor(row, ideaId) {
+function editIdea(row, ideaId) {
     const bubble = row.querySelector('.idea-bubble');
-    if (!bubble) return;
-    if (bubble.querySelector('.inline-edit')) return;
-
-    const textEl = bubble.querySelector('.idea-text');
-    if (!textEl) return;
-
-    const originalText = textEl.textContent;
-    const editor = document.createElement('div');
-    editor.className = 'inline-edit';
-    editor.innerHTML = `
-        <textarea class="inline-edit__input" rows="3">${escapeHtml(originalText)}</textarea>
-        <div class="inline-edit__actions">
-            <button type="button" class="inline-edit__save" data-save-idea="${ideaId}">Save</button>
-            <button type="button" class="inline-edit__cancel" data-cancel-edit>Cancel</button>
-        </div>
-    `;
-
-    textEl.hidden = true;
-    textEl.after(editor);
-
-    const textarea = editor.querySelector('textarea');
-    textarea.focus();
-    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-
-    editor.querySelector('[data-save-idea]').addEventListener('click', async () => {
-        const newText = textarea.value.trim();
-        if (!newText || newText === originalText) {
-            closeInlineEditor(row);
-            return;
-        }
-        try {
-            const tags = extractTags(newText);
-            await ideas.updateText(ideaId, newText, tags);
-            textEl.innerHTML = formatTextContent(newText);
-            showToast('Saved', { timeout: 1500 });
-        } catch (err) {
-            console.error('Failed to update idea:', err);
-            showToast('Failed to save', { tone: 'error' });
-        }
-        closeInlineEditor(row);
-    });
-
-    editor.querySelector('[data-cancel-edit]').addEventListener('click', () => closeInlineEditor(row));
-
-    textarea.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeInlineEditor(row);
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) editor.querySelector('[data-save-idea]').click();
-    });
-}
-
-function closeInlineEditor(row) {
-    const bubble = row.querySelector('.idea-bubble');
-    const editor = bubble?.querySelector('.inline-edit');
     const textEl = bubble?.querySelector('.idea-text');
-    if (editor) editor.remove();
-    if (textEl) textEl.hidden = false;
+    const idea = state.allIdeas.find(i => i.id === ideaId);
+    openInlineEditor(bubble, {
+        text: idea?.text ?? textEl?.textContent ?? '',
+        onSave: async (newText) => {
+            try {
+                await ideas.updateText(ideaId, newText);
+            } catch (err) {
+                console.error('Failed to update idea:', err);
+                showToast('Failed to save', { tone: 'error' });
+                throw err;
+            }
+            if (textEl) textEl.innerHTML = formatTextContent(newText);
+            showToast('Saved', { timeout: 1500 });
+        },
+    });
 }
 
 // --- Category Dropdown Controller ---
@@ -971,28 +807,3 @@ document.addEventListener('visibilitychange', () => {
 
 window.addEventListener('categoryDeleted', () => Promise.all([updateCategoryList(), refreshCategoryPalette({ force: true })]));
 window.addEventListener('categoryPaletteUpdated', () => refreshCategoryPalette({ force: true }));
-
-// --- Theme Toggle ---
-const THEME_KEY = 'bot_theme_v1';
-
-function applyTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem(THEME_KEY, theme);
-}
-
-function initThemeToggle() {
-    // Restore saved preference, default to dark
-    const saved = localStorage.getItem(THEME_KEY) || 'dark';
-    applyTheme(saved);
-
-    // Wire up both buttons — sidebar (desktop) + top-bar (mobile)
-    const toggle = () => {
-        const current = document.documentElement.getAttribute('data-theme') || 'dark';
-        applyTheme(current === 'dark' ? 'light' : 'dark');
-    };
-
-    document.getElementById('themeToggle')?.addEventListener('click', toggle);
-    document.getElementById('themeToggleSidebar')?.addEventListener('click', toggle);
-}
-
-initThemeToggle();

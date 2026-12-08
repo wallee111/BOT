@@ -1,0 +1,67 @@
+// The shared page shell: one auth guard, demo banner, theme toggle,
+// sign-out watch and sync status for every signed-in page.
+//
+// const { user, demo } = await initAppShell({ page: 'review' });
+// if (!demo && !user) return; // the shell is sending the visitor to sign-in
+import { ensureAuthSession } from './auth.js';
+import { isDemo, injectDemoBanner, markDemoNav } from './demo/demo-mode.js';
+import { initThemeToggle } from './theme.js';
+import { clearLocalUserData, watchSignOutFromOtherTabs } from './sign-out.js';
+import { createSyncStatus } from './sync-status.js';
+import { waitForAllPendingWrites } from './storage/persistence.js';
+
+const SIGN_IN_URL = '/signin.html';
+
+const defaultDeps = {
+  isDemo,
+  ensureAuthSession,
+  redirect: (url) => window.location.replace(url),
+  initThemeToggle,
+  injectDemoBanner,
+  markDemoNav,
+  clearLocalUserData: () => clearLocalUserData(window.localStorage),
+  watchSignOutFromOtherTabs,
+  createSyncStatus,
+  waitForPendingWrites: waitForAllPendingWrites,
+  get window() { return window; },
+};
+
+function startSyncStatus(deps, options) {
+  const element = deps.window.document.getElementById('sidebarSync');
+  if (!element) return;
+  deps.createSyncStatus({ element, window: deps.window, ...options }).update();
+}
+
+/**
+ * @param {{ page: string, requireAuth?: boolean, trackPendingWrites?: boolean, deps?: object }} options
+ * @returns {Promise<{ user: object|null, demo: boolean }>}
+ */
+export async function initAppShell({ page, requireAuth = true, trackPendingWrites = true, deps = defaultDeps }) {
+  deps.initThemeToggle();
+
+  if (deps.isDemo()) {
+    deps.injectDemoBanner();
+    deps.markDemoNav();
+    startSyncStatus(deps, { waitForPendingWrites: null, demo: true });
+    return { user: null, demo: true };
+  }
+
+  let user = null;
+  try {
+    user = await deps.ensureAuthSession({ requireAuth });
+  } catch (error) {
+    console.warn(`[${page}] Auth required but failed:`, error);
+  }
+
+  if (!user) {
+    if (requireAuth) {
+      deps.clearLocalUserData();
+      deps.redirect(SIGN_IN_URL);
+    }
+    return { user: null, demo: false };
+  }
+
+  deps.watchSignOutFromOtherTabs({ window: deps.window, onSignedOut: () => deps.redirect(SIGN_IN_URL) });
+  startSyncStatus(deps, { waitForPendingWrites: trackPendingWrites ? deps.waitForPendingWrites : null });
+  return { user, demo: false };
+}

@@ -1,15 +1,6 @@
 const CACHE_VERSION = 'pwa-cache-__BUILD_ID__';
-const PRECACHE_URLS = [
-  '/',
-  '/index.html',
-  '/review.html',
-  '/categories.html',
-  '/account.html',
-  '/signin.html',
-  '/manifest.json',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png'
-];
+// scripts/stamp-sw.mjs replaces this with every page and hashed asset in dist/.
+const PRECACHE_URLS = __PRECACHE_URLS__;
 
 self.addEventListener('install', event => {
   event.waitUntil(

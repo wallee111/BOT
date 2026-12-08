@@ -10,5 +10,5 @@ export function getActiveStorage() {
   return isDemo() ? getDemoStorage() : storage;
 }
 
-// Re-exported so page modules (account.js) never import ./index.js directly.
-export { resetLocalPersistence, waitForPendingWritesWithin } from './index.js';
+// Firestore offline-cache helpers live in ./persistence.js (loaded lazily).
+export { resetLocalPersistence, waitForPendingWritesWithin } from './persistence.js';
