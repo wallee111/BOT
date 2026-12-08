@@ -65,9 +65,9 @@ npm run cap:sync         # Build web assets and sync to ios/
 1. ✅ Fixed (Phase 1 Task 1) **Canvas Firestore `create` fails silently (`src/lib/storage/domains/canvas.js` vs `firestore.rules`):** `canvas.save()` writes `normalized` without `userId`, violating `request.resource.data.userId == request.auth.uid` in `firestore.rules` on initial document creation, while `catch {}` swallows the `PERMISSION_DENIED` error.
 2. ✅ Fixed (Phase 1 Task 2 — rules deploy pending: BOT-Dev and prod) **Category document ID collision & missing `userId` on rename (`src/lib/storage/domains/categories.js`):** `categoryDocId` uses only the category name (`categorySettings/work`) in a top-level collection instead of scoping by `userId`, causing multi-user collisions that trip `firestoreAllowed = false`. `renameCategory()` also omits `userId` on `setDoc` and reads potentially non-existent docs (rejected by `ownsResource`).
 3. **Notes page auth-guard crash & frozen `updatedAt` (`src/js/notes.js`, `src/lib/storage/domains/page-notes.js`):**
-   - `ensureAuthSession({ requireAuth: true })` throws `Error('AUTH_REQUIRED')` when logged out, which `notes.js` does not `try/catch` (fails to redirect to `/signin.html`).
+   - ✅ Fixed (Phase 1 Task 4) `ensureAuthSession({ requireAuth: true })` throws `Error('AUTH_REQUIRED')` when logged out, which `notes.js` does not `try/catch` (fails to redirect to `/signin.html`).
    - ✅ Fixed (Phase 1 Task 3) `scheduleSave()` spreads `{ ...note }` (preserving old `updatedAt`), and `page-notes.js` uses `note.updatedAt ?? now`, so `updatedAt` never advances on edit.
-   - `notes.js` is missing theme toggle listeners and `beforeunload` save flushing, and `notes.html` swaps the mobile bottom-nav order of `Canvas` and `Notes`.
+   - ✅ Fixed (Phase 1 Task 4) `notes.js` is missing theme toggle listeners and `beforeunload` save flushing, and `notes.html` swaps the mobile bottom-nav order of `Canvas` and `Notes`.
 4. **Demo Mode leaks & resets (`src/js/canvas-cards.js`, `src/js/category-dropdown.js`, `src/lib/demo/demo-storage.js`, `src/js/signin.js`):**
    - `canvas-cards.js` and `category-dropdown.js` import production `storage` directly instead of `activeStorage`.
    - `demo-storage.js` is purely in-memory, so every MPA page navigation wipes user edits back to seed data (should persist to `sessionStorage`).
@@ -85,3 +85,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — fix(canvas): include userId in layout writes and flush pending save on pagehide — audit ref: Critical #1
 - 2026-12-08 — fix(categories): scope settings doc ids by user and include userId on rename — audit ref: Critical #2 — rules compiled (dry run); BOT-Dev and prod rules deploy pending (Will runs ./deploy-backend.sh)
 - 2026-12-08 — fix(notes): advance updatedAt on edit and keep it on folder moves — audit ref: Critical #3.2
+- 2026-12-08 — fix(notes): redirect when signed out, wire theme toggle, flush save on pagehide, fix nav order — audit ref: Critical #3.1, #3.3, Medium §4.3

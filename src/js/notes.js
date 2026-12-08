@@ -15,6 +15,7 @@ import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { showPromptDialog } from '../lib/prompt-dialog.js';
 import { escapeHtml } from '../lib/utils.js';
 import { sanitizeNoteHtml, htmlToText } from '../lib/sanitize.js';
+import { initThemeToggle } from '../lib/theme.js';
 
 // ── DOM refs ───────────────────────────────────────────────────
 
@@ -292,33 +293,44 @@ function setSaveStatus(text) {
 
 // ── Auto-save ──────────────────────────────────────────────────
 
+async function saveCurrentNote() {
+    saveTimer = null;
+    const noteId = notesEditorContent.dataset.noteId;
+    if (!noteId) return;
+
+    const note = state.notes.find(n => n.id === noteId);
+    if (!note) return;
+
+    isSaving = true;
+    try {
+        await pageNotes.save({
+            ...note,
+            title: notesEditorTitle.textContent.trim(),
+            content: sanitizeNoteHtml(notesEditorContent.innerHTML),
+        });
+        setSaveStatus('Saved');
+        setTimeout(() => setSaveStatus(''), 2000);
+    } catch (err) {
+        console.error('[notes] auto-save error:', err);
+        setSaveStatus('Offline — saved locally');
+        setTimeout(() => setSaveStatus(''), 3000);
+    } finally {
+        isSaving = false;
+    }
+}
+
 function scheduleSave() {
     clearTimeout(saveTimer);
     setSaveStatus('Saving…');
-    saveTimer = setTimeout(async () => {
-        const noteId = notesEditorContent.dataset.noteId;
-        if (!noteId) return;
+    saveTimer = setTimeout(saveCurrentNote, 1000);
+}
 
-        const note = state.notes.find(n => n.id === noteId);
-        if (!note) return;
-
-        isSaving = true;
-        try {
-            await pageNotes.save({
-                ...note,
-                title: notesEditorTitle.textContent.trim(),
-                content: sanitizeNoteHtml(notesEditorContent.innerHTML),
-            });
-            setSaveStatus('Saved');
-            setTimeout(() => setSaveStatus(''), 2000);
-        } catch (err) {
-            console.error('[notes] auto-save error:', err);
-            setSaveStatus('Offline — saved locally');
-            setTimeout(() => setSaveStatus(''), 3000);
-        } finally {
-            isSaving = false;
-        }
-    }, 1000);
+// Write a pending auto-save at once when the page goes away (MPA navigation,
+// tab close, app backgrounded), so an edit made just before leaving is kept.
+function flushPendingSave() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveCurrentNote();
 }
 
 // ── Actions ────────────────────────────────────────────────────
@@ -1006,7 +1018,13 @@ function wireEvents() {
 async function init() {
     // Auth guard
     if (!isDemo()) {
-        const user = await ensureAuthSession({ requireAuth: true });
+        // ensureAuthSession throws AUTH_REQUIRED when signed out.
+        let user = null;
+        try {
+            user = await ensureAuthSession({ requireAuth: true });
+        } catch (error) {
+            console.warn('[notes] Auth required:', error);
+        }
         if (!user) {
             window.location.href = '/signin.html';
             return;
@@ -1042,5 +1060,12 @@ async function init() {
 
     wireEvents();
 }
+
+window.addEventListener('pagehide', flushPendingSave);
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingSave();
+});
+
+initThemeToggle();
 
 document.addEventListener('DOMContentLoaded', init);
