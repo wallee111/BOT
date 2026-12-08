@@ -48,6 +48,20 @@ describe('demo storage persistence', () => {
     expect(Array.isArray(layout.headers)).toBe(true);
   });
 
+  it('renameCategory renames the category on ideas and keeps its color', async () => {
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const { ideas, categories } = getDemoStorage();
+    const colorBefore = (await categories.getPalette()).Work?.color;
+    const workCount = ideas.getCached().filter(i => (i.categories || []).includes('Work')).length;
+    expect(workCount).toBeGreaterThan(0);
+    const result = await categories.renameCategory('Work', 'Job');
+    const after = ideas.getCached();
+    expect(after.some(i => (i.categories || []).includes('Work') || i.category === 'Work')).toBe(false);
+    expect(after.filter(i => (i.categories || []).includes('Job'))).toHaveLength(workCount);
+    expect((await categories.getPalette()).Job?.color).toBe(colorBefore);
+    expect(result).toEqual({ updatedIdeas: workCount });
+  });
+
   it('resetDemo removes all demo state keys but keeps demo mode on', async () => {
     sessionStorage.setItem('bot_demo_v1:ideas', '[]');
     sessionStorage.setItem('bot_demo_mode', 'true');

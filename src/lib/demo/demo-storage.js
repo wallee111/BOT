@@ -376,6 +376,25 @@ export function getDemoStorage() {
   ideas.onCategoriesOrphaned = (cats) => categories.cleanupUnused(cats);
   categories.getIdeasForRename = () => ideas.getCached();
 
+  // Like production renameCategory: rename the category on every idea that
+  // has it, then move the palette entry (color and visibility).
+  const renamePaletteEntry = categories.renameCategory;
+  categories.renameCategory = async (currentName, nextName) => {
+    const current = (currentName || '').trim();
+    const next = (nextName || '').trim();
+    if (!current || !next || current === next) return { updatedIdeas: 0 };
+    let updatedIdeas = 0;
+    ideas.updateCache((items) => items.map((idea) => {
+      const cats = idea.categories || (idea.category ? [idea.category] : []);
+      if (!cats.includes(current)) return idea;
+      updatedIdeas += 1;
+      const updated = [...new Set(cats.map((c) => (c === current ? next : c)))];
+      return { ...idea, categories: updated, category: updated[0] || '' };
+    }));
+    await renamePaletteEntry(current, next);
+    return { updatedIdeas };
+  };
+
   instance = {
     ideas,
     categories,
