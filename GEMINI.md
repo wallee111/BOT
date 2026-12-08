@@ -97,3 +97,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — fix(categories): migrate legacy docs without a prior read and let scoped docs win — audit ref: final review I1 (Critical #2 follow-up)
 - 2026-12-08 — fix(auth): keep unsynced offline writes on sign-out and never hang the redirect — audit ref: final review I2 + M2
 - 2026-12-08 — fix(demo): fall back to seed data when saved demo state has the wrong shape — audit ref: final review I3
+- 2026-12-08 — fix(notes): save the edited note, not the one on screen, when switching notes — audit ref: final review I4

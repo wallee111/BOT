@@ -291,20 +291,25 @@ function setSaveStatus(text) {
 
 // ── Auto-save ──────────────────────────────────────────────────
 
+// The edit to save, captured when it is made. The editor may show a
+// different note by the time the timer fires (the user switched notes).
+let pendingEdit = null;
+
 async function saveCurrentNote() {
     saveTimer = null;
-    const noteId = notesEditorContent.dataset.noteId;
-    if (!noteId) return;
+    const edit = pendingEdit;
+    pendingEdit = null;
+    if (!edit) return;
 
-    const note = state.notes.find(n => n.id === noteId);
+    const note = state.notes.find(n => n.id === edit.noteId);
     if (!note) return;
 
     isSaving = true;
     try {
         await pageNotes.save({
             ...note,
-            title: notesEditorTitle.textContent.trim(),
-            content: sanitizeNoteHtml(notesEditorContent.innerHTML),
+            title: edit.title,
+            content: edit.content,
         });
         setSaveStatus('Saved');
         setTimeout(() => setSaveStatus(''), 2000);
@@ -318,6 +323,12 @@ async function saveCurrentNote() {
 }
 
 function scheduleSave() {
+    const noteId = notesEditorContent.dataset.noteId;
+    pendingEdit = noteId ? {
+        noteId,
+        title: notesEditorTitle.textContent.trim(),
+        content: sanitizeNoteHtml(notesEditorContent.innerHTML),
+    } : null;
     clearTimeout(saveTimer);
     setSaveStatus('Saving…');
     saveTimer = setTimeout(saveCurrentNote, 1000);
@@ -341,6 +352,7 @@ function selectFolder(folderId) {
 }
 
 function selectNote(noteId) {
+    flushPendingSave(); // save the note being left before the editor changes
     state.activeNoteId = noteId;
     renderNotesList();
     renderEditor();
@@ -357,6 +369,7 @@ function selectNote(noteId) {
 }
 
 async function createNote() {
+    flushPendingSave();
     try {
         const newNote = await pageNotes.save({
             title: '',
@@ -385,6 +398,13 @@ async function deleteCurrentNote() {
 
     const confirmed = await showConfirmDialog('Delete this note? This cannot be undone.');
     if (!confirmed) return;
+
+    // Drop a pending auto-save for this note, so it cannot re-create it.
+    if (pendingEdit?.noteId === noteId) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        pendingEdit = null;
+    }
 
     try {
         await pageNotes.delete(noteId);
