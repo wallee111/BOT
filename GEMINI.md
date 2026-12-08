@@ -104,3 +104,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — chore(functions): move the Cloud Functions runtime to Node.js 24 — audit ref: none (Node.js 20 decommissioned 2026-10-30 blocked deploys); Firestore rules + indexes deployed to prod by Will
 - 2026-12-08 — build: stop tracking dist/ and build before every hosting deploy — audit ref: Roadmap P2.3 (Phase 2 plan: docs/superpowers/plans/2026-12-08-audit-phase-2-hygiene.md)
 - 2026-12-08 — fix(ideas): derive hashtags from the new text on every text edit — audit ref: Medium §4.5
+- 2026-12-08 — perf(review): use live category updates in place of a 30 s poll and a second ideas fetch — audit ref: Medium §4.5

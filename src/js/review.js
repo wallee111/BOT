@@ -926,10 +926,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         } catch (e) { /* ignore */ }
 
-        // Load initial data
+        // Load initial data. Ideas come from the live listener below, which
+        // sends the cached ideas at once and then every Firestore change.
         await Promise.all([
             updateCategoryList(),
-            refreshIdeas({ force: true }),
             refreshCategoryPalette()
         ]);
     } catch (error) {
@@ -943,11 +943,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Set up real-time listener for ideas (after auth succeeds)
     const unsubscribe = ideas.subscribe((ideas) => {
         ideasCache = ideas;
+        updateCategoryList().catch(console.error);
+        render();
+    });
+
+    // Live category colors in place of a 30 s poll.
+    const unsubscribeCategories = categories.subscribe((palette) => {
+        categoryPalette = palette || {};
         render();
     });
 
     window.addEventListener('beforeunload', () => {
         unsubscribe();
+        unsubscribeCategories();
         cleanupComments();
     });
 });
@@ -1166,12 +1174,6 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
-
-// Periodic refresh for category palette (not real-time critical)
-setInterval(() => {
-    updateCategoryList().catch(console.error);
-    refreshCategoryPalette({ force: true }).catch(console.error);
-}, 30000);
 
 // --- Theme Toggle ---
 (function() {
