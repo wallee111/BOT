@@ -51,7 +51,7 @@ Decomposed from the legacy `src/lib/storage.js` monolith into a dependency-injec
 ```bash
 npm run dev              # Start Vite dev server on :5173
 npm test                 # Run Vitest unit suite (111 tests across 17 files)
-npm run build            # Build MPA into dist/ and stamp build ID into dist/sw.js
+npm run build            # Build MPA into dist/ and stamp build ID into dist/sw.js (dist/ is not in Git; `firebase deploy --only hosting` runs this build first)
 (cd functions && npm test) # Run Jest tests for Cloud Functions API
 ./deploy-backend.sh <BOT-Dev|prod> # Deploy Firestore rules & indexes safely
 npm run cap:sync         # Build web assets and sync to ios/
@@ -102,3 +102,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — build: rebuild dist for final-review fixes — audit ref: none
 - 2026-12-08 — Final review follow-ups deferred to Phase 2: open Canvas tab can re-write the previous user's layout after sign-out in another tab (stamp local layout with uid); unload flush is best-effort; account.html now loads the Firestore module; `review_category_filter_v1` survives sign-out; notes `isSaving` overlap; other open tabs stop syncing when sign-out clears the offline cache.
 - 2026-12-08 — chore(functions): move the Cloud Functions runtime to Node.js 24 — audit ref: none (Node.js 20 decommissioned 2026-10-30 blocked deploys); Firestore rules + indexes deployed to prod by Will
+- 2026-12-08 — build: stop tracking dist/ and build before every hosting deploy — audit ref: Roadmap P2.3 (Phase 2 plan: docs/superpowers/plans/2026-12-08-audit-phase-2-hygiene.md)
