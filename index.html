@@ -7,13 +7,8 @@
     <title>Capture - BOT</title>
     <meta name="theme-color" content="#ffca28">
     <link rel="manifest" href="/manifest.json">
-    <!-- Inline: apply saved theme before paint to avoid flash -->
-    <script>
-        (function() {
-            var t = localStorage.getItem('bot_theme_v1') || 'dark';
-            document.documentElement.setAttribute('data-theme', t);
-        })();
-    </script>
+    <!-- Apply saved theme before paint to avoid flash (external file: CSP blocks inline scripts) -->
+    <script src="/theme-init.js"></script>
     <script src="/sw-register.js" defer></script>
 </head>
 
@@ -91,19 +86,51 @@
             </header>
             <!-- Dashboard -->
             <section class="dashboard" id="dashboard">
-                <!-- To-do + Pinned shared row (side-by-side on desktop, stacked on mobile) -->
-                <div class="dash-row dash-row--todo-pinned">
-                    <section class="dash-row__col dash-row__col--todo" id="todoListSection" aria-label="To-do list"></section>
-                    <section class="dash-section dash-row__col dash-row__col--pinned" id="pinnedSection">
-                        <div class="dash-section__header">
-                            <h2 class="dash-section__title">Pinned</h2>
-                            <span class="dash-section__count" id="pinnedCount"></span>
-                        </div>
-                        <div class="dash-section__body" id="pinnedFeed" aria-live="polite">
-                            <!-- Pinned ideas rendered here -->
-                        </div>
-                    </section>
-                </div>
+                <!-- Quick capture: type straight away, Enter saves -->
+                <form id="ideaForm" class="capture-form quick-capture" aria-label="Capture an idea">
+                    <label for="text" class="visually-hidden">What's on your mind?</label>
+                    <textarea id="text" class="capture-form__input" placeholder="What's on your mind?..." maxlength="500" required rows="1" enterkeyhint="send"></textarea>
+                    <div class="capture-form__tools">
+                        <button type="button" id="categorySelectBtn" class="capture-form__category-btn" aria-label="Choose category">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10" />
+                                <path d="M12 8v8M8 12h8" stroke-linecap="round" />
+                            </svg>
+                            <span class="capture-form__category-label" id="categoryLabel">Category</span>
+                        </button>
+                        <label for="categoryNew" class="visually-hidden">New category</label>
+                        <input id="categoryNew" type="text" class="capture-form__category-input" placeholder="New category..." autocomplete="off" />
+                        <select id="categorySelect" hidden aria-label="Choose category">
+                            <option value="">Choose category...</option>
+                        </select>
+                        <label for="prioritySelect" class="visually-hidden">Priority level</label>
+                        <select id="prioritySelect" hidden aria-label="Priority level">
+                            <option value="">No priority</option>
+                            <option value="urgent">Urgent</option>
+                            <option value="high">High</option>
+                            <option value="medium">Medium</option>
+                            <option value="low">Low</option>
+                        </select>
+                        <button type="submit" class="capture-form__send" aria-label="Save idea">
+                            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 19V5M5 12l7-7 7 7" />
+                            </svg>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- To-do list archived 2026-10: markup removed from the home page.
+                     src/js/todos.js, the todos store, rules and data are kept for a future rework. -->
+
+                <section class="dash-section" id="pinnedSection">
+                    <div class="dash-section__header">
+                        <h2 class="dash-section__title">Pinned</h2>
+                        <span class="dash-section__count" id="pinnedCount"></span>
+                    </div>
+                    <div class="dash-section__body" id="pinnedFeed" aria-live="polite">
+                        <!-- Pinned ideas rendered here -->
+                    </div>
+                </section>
 
                 <!-- Feed: all active ideas, newest first (pinned ideas live above) -->
                 <section class="dash-section" id="feedSection">
@@ -154,52 +181,7 @@
         </div>
     </main>
 
-    <!-- Capture FAB + Overlay (fixed position, outside main) -->
-    <button type="button" class="capture-fab" id="captureFab" aria-label="New idea">
-        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <path d="M12 5v14M5 12h14" />
-        </svg>
-    </button>
-
-    <div class="capture-overlay" id="captureOverlay" hidden>
-        <div class="capture-overlay__backdrop" id="captureBackdrop"></div>
-        <div class="capture-overlay__sheet">
-            <form id="ideaForm" class="capture-form">
-                <label for="text" class="visually-hidden">What's on your mind?</label>
-                <textarea id="text" class="capture-form__input" placeholder="What's on your mind?..." maxlength="500" required rows="3"></textarea>
-                <div class="capture-form__tools">
-                    <button type="button" id="categorySelectBtn" class="capture-form__category-btn" aria-label="Choose category">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <circle cx="12" cy="12" r="10" />
-                            <path d="M12 8v8M8 12h8" stroke-linecap="round" />
-                        </svg>
-                        <span class="capture-form__category-label" id="categoryLabel">Category</span>
-                    </button>
-                    <label for="categoryNew" class="visually-hidden">New category</label>
-                    <input id="categoryNew" type="text" class="capture-form__category-input" placeholder="New category..." autocomplete="off" />
-                    <select id="categorySelect" hidden aria-label="Choose category">
-                        <option value="">Choose category...</option>
-                    </select>
-                    <label for="prioritySelect" class="visually-hidden">Priority level</label>
-                    <select id="prioritySelect" hidden aria-label="Priority level">
-                        <option value="">No priority</option>
-                        <option value="urgent">Urgent</option>
-                        <option value="high">High</option>
-                        <option value="medium">Medium</option>
-                        <option value="low">Low</option>
-                    </select>
-                    <button type="submit" class="capture-form__send" aria-label="Save idea">
-                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 19V5M5 12l7-7 7 7" />
-                        </svg>
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Input Category Menu (outside overlay to avoid transform stacking context breaking position:fixed) -->
-    <div id="inputCategoryMenu" class="md3-menu md3-menu--up" role="menu"></div>
+    <div id="inputCategoryMenu" class="md3-menu" role="menu"></div>
 
     <nav class="bottom-nav" aria-label="App navigation">
         <a class="bottom-nav__item is-active" href="index.html" aria-current="page">
