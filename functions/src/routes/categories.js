@@ -1,9 +1,10 @@
 const { Router } = require('express');
-const { Timestamp } = require('firebase-admin/firestore');
 const { db } = require('../lib/firestore');
 const { transformCategory } = require('../lib/transform');
+const { categoryDocId, HEX_COLOR_PATTERN } = require('../lib/category-id');
 
 const router = Router();
+const MAX_CATEGORY_NAME_LENGTH = 100;
 
 // GET /api/categories
 router.get('/', async (req, res) => {
@@ -22,23 +23,38 @@ router.get('/', async (req, res) => {
 });
 
 // POST /api/categories
-// Body: { name, color? }
+// Body: { name, color?, visible? }
 router.post('/', async (req, res) => {
   try {
-    const { name, color } = req.body;
+    const { name, color, visible } = req.body;
     if (!name || typeof name !== 'string' || name.trim().length === 0) {
       return res.status(400).json({ success: false, error: 'name is required' });
     }
+    const trimmedName = name.trim();
+    if (trimmedName.length > MAX_CATEGORY_NAME_LENGTH) {
+      return res.status(400).json({ success: false, error: `name must be at most ${MAX_CATEGORY_NAME_LENGTH} characters` });
+    }
 
     const userId = process.env.OWNER_USER_ID;
-    const newCategory = {
-      name: name.trim(),
+    const payload = {
       userId,
-      createdAt: Timestamp.now(),
+      name: trimmedName,
     };
-    if (color) newCategory.color = color;
 
-    const ref = await db.collection('categorySettings').add(newCategory);
+    if (color !== undefined && color !== null && color !== '') {
+      if (typeof color !== 'string' || !HEX_COLOR_PATTERN.test(color.trim())) {
+        return res.status(400).json({ success: false, error: 'color must be a 6-digit hex color like #ffca28' });
+      }
+      payload.color = color.trim().toLowerCase();
+    }
+
+    if (typeof visible === 'boolean') {
+      payload.visible = visible;
+    }
+
+    const docId = categoryDocId(userId, trimmedName);
+    const ref = db.collection('categorySettings').doc(docId);
+    await ref.set(payload, { merge: true });
     const doc = await ref.get();
 
     res.status(201).json({ success: true, data: transformCategory(doc) });

@@ -90,7 +90,7 @@ npm run cap:sync         # Build web assets and sync to ios/
 12. ✅ `react-app/`, `BucketofThoughts/`, `Front-end-dev/`, `run-bot-agent.sh` are on the local `experimental` branch (Task 12).
 13. ✅ Firebase web config comes from `.env.production` / `.env.development`; `npm run dev` uses BOT-Dev (Task 13, §4.9).
 14. ⏸ Skipped: Firestore rules unit tests (Task 14). This machine has no Java runtime, which the Firestore emulator needs.
-15. ⏸ Skipped: Cloud Functions schema drift (Task 15, §4.10). It waits for PR #6 (`chore/functions-sdk-upgrade`) to merge.
+15. ✅ Cloud Functions schema parity (`priority: ''`, primary `category`, hashtag extraction, user-scoped `categorySettings` doc IDs) and Hosting `/api/**` rewrite (Phase 3 Task 0.4 / carryover Task 15, §4.10).
 
 ## 5. Changelog
 
@@ -139,3 +139,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — docs(plans): add approved Phase 3 design spec and implementation plan — audit ref: Phase 3 Roadmap
 - 2026-12-08 — fix(categories): trust remote palette deletes, keep visibility on rename, and rename canvas cards — audit ref: Post-Phase-2 audit residual #1 & #2
 - 2026-12-08 — perf(storage): split demo and prod storage dynamically and avoid import-time Firestore boot — audit ref: Post-Phase-2 audit residual #3
+- 2026-12-08 — fix(api): align Cloud Functions idea/category schema with web app and add /api/** rewrite — audit ref: Medium §4.10 (Phase 2 Task 15 carryover)

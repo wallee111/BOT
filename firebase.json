@@ -25,6 +25,14 @@
       "**/.*",
       "**/node_modules/**"
     ],
+    "rewrites": [
+      {
+        "source": "/api/**",
+        "function": {
+          "functionId": "api"
+        }
+      }
+    ],
     "headers": [
       {
         "source": "**",
