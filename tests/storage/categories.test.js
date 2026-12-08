@@ -61,6 +61,35 @@ describe('createCategoriesStore', () => {
     expect(deps.firestore._data.get('categorySettings/test-user_work').color).toBe('#222222');
   });
 
+  it('migrates a legacy doc even when nothing read Firestore first', async () => {
+    deps.firestore._seed('categorySettings', 'work', { userId: 'test-user', name: 'Work', color: '#111111' });
+    await categories.setColor('Work', '#222222');
+    expect(deps.firestore._data.has('categorySettings/work')).toBe(false);
+    expect(deps.firestore._data.get('categorySettings/test-user_work').color).toBe('#222222');
+  });
+
+  it('a scoped doc wins over a legacy doc with the same name', async () => {
+    // 'AAA' sorts before 'work', so the legacy doc is read last.
+    const firestore = deps.firestore;
+    const store = createCategoriesStore(createTestDeps({ firestore, auth: { getCurrentUserId: async () => 'AAA' } }));
+    firestore._seed('categorySettings', 'AAA_work', { userId: 'AAA', name: 'Work', color: '#222222' });
+    firestore._seed('categorySettings', 'work', { userId: 'AAA', name: 'Work', color: '#111111' });
+    const palette = await store.getPalette({ force: true });
+    expect(palette.Work.color).toBe('#222222');
+  });
+
+  it('a failed legacy delete does not switch off Firestore sync', async () => {
+    deps.firestore._seed('categorySettings', 'work', { userId: 'test-user', name: 'Work', color: '#111111' });
+    const realDelete = deps.firestore.deleteDoc.bind(deps.firestore);
+    deps.firestore.deleteDoc = vi.fn(async (ref) => {
+      if (ref.path === 'categorySettings/work') throw { code: 'permission-denied' };
+      return realDelete(ref);
+    });
+    await categories.setColor('Work', '#222222');
+    await categories.setColor('Life', '#333333');
+    expect(deps.firestore._data.get('categorySettings/test-user_life').color).toBe('#333333');
+  });
+
   it('renameCategory writes userId and keeps the color', async () => {
     await categories.setColor('Work', '#ff0000');
     await categories.renameCategory('Work', 'Job');
