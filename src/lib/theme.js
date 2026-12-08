@@ -9,12 +9,18 @@ function applyTheme(theme) {
     localStorage.setItem(THEME_KEY, theme);
 }
 
+// Pages with their own theme control (the Account switch) listen for
+// 'bot:theme-change' to show the current theme.
+export const THEME_CHANGE_EVENT = 'bot:theme-change';
+
 export function initThemeToggle(buttonIds = ['themeToggle', 'themeToggleSidebar']) {
     applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
 
     const toggle = () => {
         const current = document.documentElement.getAttribute('data-theme') || 'dark';
-        applyTheme(current === 'dark' ? 'light' : 'dark');
+        const next = current === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
+        document.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: next }));
     };
 
     for (const id of buttonIds) {

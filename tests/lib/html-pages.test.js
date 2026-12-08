@@ -23,4 +23,14 @@ describe('HTML pages', () => {
   it('lets the capture box hold the 10000 characters that the rules allow', () => {
     expect(read('index.html')).toMatch(/id="text"[^>]*maxlength="10000"/);
   });
+
+  it('leaves the auth guard and theme code to the app shell', () => {
+    const jsDir = resolve(root, 'src/js');
+    const pageModules = readdirSync(jsDir).filter((f) => f.endsWith('.js') && f !== 'signin.js');
+    for (const file of pageModules) {
+      const source = readFileSync(resolve(jsDir, file), 'utf8');
+      expect(source, file).not.toContain('bot_theme_v1');
+      expect(source, file).not.toContain('ensureAuthSession(');
+    }
+  });
 });
