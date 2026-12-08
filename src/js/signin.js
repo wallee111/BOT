@@ -3,7 +3,7 @@ import "../styles/main.css";
 import "../styles/style.v1.css";
 import { signInWithGoogle, getCurrentUser } from '../lib/auth.js';
 import { showToast } from '../lib/toast.js';
-import { startDemo } from '../lib/demo/demo-mode.js';
+import { startDemo, exitDemo } from '../lib/demo/demo-mode.js';
 
 const signInButton = document.getElementById('googleSignInBtn');
 const statusMessage = document.getElementById('statusMessage');
@@ -89,6 +89,8 @@ function showUnauthorizedDomainHelp(hostname, message) {
 // The sign-in button is interactive immediately — no waiting on network calls.
 getCurrentUser().then((user) => {
   if (user) {
+    // A real session wins over a demo session in the same tab.
+    exitDemo();
     window.location.href = 'index.html';
   }
 }).catch((error) => {
@@ -114,6 +116,7 @@ if (signInButton) {
       console.log('[signin] Calling signInWithGoogle()');
       await signInWithGoogle();
       console.log('[signin] signInWithGoogle returned, redirecting to index.html');
+      exitDemo();
       window.location.href = 'index.html';
     } catch (error) {
       console.error('[signin] Google sign-in failed', error);

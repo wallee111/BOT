@@ -35,6 +35,25 @@ export function resetDemo({ reload = () => window.location.reload() } = {}) {
 /** Exit demo mode (called before real sign-in) */
 export function exitDemo() {
   sessionStorage.removeItem(DEMO_KEY);
+  clearDemoState();
+}
+
+/**
+ * The Account page has nothing to show a demo visitor, so in demo mode
+ * every Account link becomes a "Sign in" link.
+ */
+export function markDemoNav() {
+  if (!isDemo()) return;
+  document.querySelectorAll('a[href="account.html"], a[href="/account.html"]').forEach((link) => {
+    link.setAttribute('href', '/signin.html');
+    if (link.hasAttribute('aria-label')) link.setAttribute('aria-label', 'Sign in');
+    const label = link.querySelector('.bottom-nav__label');
+    if (label) {
+      label.textContent = 'Sign in';
+    } else if (link.children.length === 0) {
+      link.textContent = 'Sign in';
+    }
+  });
 }
 
 /** Inject a "Demo Mode" banner at the top of the page */
@@ -88,6 +107,7 @@ export function injectDemoBanner() {
   resetButton.addEventListener('click', () => resetDemo());
 
   document.body.prepend(banner);
+  markDemoNav();
 
   // Push page content down so nothing hides behind the banner
   document.body.style.paddingTop = banner.offsetHeight + 'px';
