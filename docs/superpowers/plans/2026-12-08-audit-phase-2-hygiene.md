@@ -25,15 +25,15 @@
 - After Task 1, `dist/` is not in Git. Do not add `build:` commits after Task 1.
 - Test commands: `npm test` (Vitest), `(cd functions && npm test)` (Jest), `npm run build`.
 
-## Decisions that are Will's (answer before the task starts)
+## Decisions that are Will's
 
-| Task | Decision | Default if Will does not choose |
+| Task | Decision | Will's answer (2026-12-08) |
 | :--- | :--- | :--- |
-| 8 | Where Categories goes on mobile: a 6th bottom-nav item, or a link in the Review page header | Stop and ask |
-| 12 | The three subprojects (`BucketofThoughts/`, `Front-end-dev/`, `react-app/`): delete, move to an `experimental` branch, or move to a separate repo | Skip the task |
-| 13 | `npm run dev` connects to BOT-Dev (`device-dev-1-c0700`) in place of prod | Stop and ask |
-| 14 | Install a Java runtime (for example `brew install --cask temurin`). Only Will can do this. | Skip the task |
-| 15 | Start only after the `chore/functions-sdk-upgrade` PR merges (session "Upgrade firebase-functions SDK") | Wait |
+| 8 | Where Categories goes on mobile | **A 6th bottom-nav item.** Mobile order: Capture, Review, Notes, Canvas, Categories, Account |
+| 12 | The three subprojects (`BucketofThoughts/`, `Front-end-dev/`, `react-app/`) | **Move them to a local `experimental` branch** (do not push it) |
+| 13 | `npm run dev` connects to BOT-Dev (`device-dev-1-c0700`) in place of prod | **Yes** |
+| 14 | Install a Java runtime (for example `brew install --cask temurin`). Only Will can do this. | Open. Skip the task if Java is not installed |
+| 15 | Start only after the `chore/functions-sdk-upgrade` PR merges (session "Upgrade firebase-functions SDK") | Open. Skip the task until then |
 
 ## Review Focus
 
@@ -441,7 +441,7 @@ After the last page, add a test in `tests/lib/html-pages.test.js`: no file in `s
 
 **Audit ref:** P2.2. The sidebar order is Capture, Review, Categories, Canvas, Notes, Account. The bottom nav order is Capture, Review, Notes, Canvas, Account, with no Categories link.
 
-**Decision (Will):** where Categories goes on mobile. Do not start this task without the answer.
+**Decision (Will, 2026-12-08):** Categories is a 6th bottom-nav item.
 
 **Files:**
 - Modify: `index.html`, `review.html`, `categories.html`, `notes.html`, `canvas.html`, `account.html` (sidebar `<aside>` and `.bottom-nav`)
@@ -613,7 +613,7 @@ Check: `npm test && npm run build` still pass, and `grep -rn "react-app\|Front-e
 
 **Audit ref:** P2.3, §4.9.
 
-**Decision (Will):** `npm run dev` connects to BOT-Dev. This changes local development: you see BOT-Dev data, and `localhost` must be an authorized sign-in domain in BOT-Dev. Do not start this task without the answer.
+**Decision (Will, 2026-12-08):** yes, `npm run dev` connects to BOT-Dev. This changes local development: you see BOT-Dev data, and `localhost` must be an authorized sign-in domain in BOT-Dev.
 
 **Files:**
 - Modify: `.firebaserc` (remove `"development": "bucket0f-thoughts"`)
