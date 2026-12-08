@@ -13,7 +13,7 @@ import { getCategoryAppearance, escapeHtml, normalizeCategories, formatTime, ext
 import { storage } from '../lib/storage/index.js';
 const { ideas } = storage;
 import { initSwipeGestures, cleanupSwipeGestures } from './idea-bubble.js';
-import { updateNoteCount } from './thread-notes.js';
+import { updateNoteCount } from './comments.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 
@@ -420,7 +420,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
                 <div class="idea-footer">
                     <div class="idea-actions">
                         <button type="button" class="idea-pin${idea.pinned ? ' is-active' : ''}" data-id="${idea.id}" data-pinned="${!!idea.pinned}" aria-pressed="${!!idea.pinned}" aria-label="${idea.pinned ? 'Unpin idea' : 'Pin idea'}">${PIN_ICON}</button>
-                        <button type="button" class="idea-thread" data-thread-id="${idea.id}" aria-label="Thread notes">${THREAD_ICON}</button>
+                        <button type="button" class="idea-thread" data-thread-id="${idea.id}" aria-label="Comments">${THREAD_ICON}</button>
                     </div>
                 </div>
             </div>

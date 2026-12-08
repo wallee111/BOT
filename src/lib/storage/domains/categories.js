@@ -296,7 +296,7 @@ export function createCategoriesStore(deps) {
       return { updatedIdeas: 0 };
     }
 
-    const ideas = getIdeasForRename?.() || [];
+    const ideas = (await getIdeasForRename?.()) || [];
     const matching = ideas.filter(idea => {
       const categories = idea.categories || (idea.category ? [idea.category] : []);
       return categories.some(cat => (cat || '').trim().toLowerCase() === current.toLowerCase());

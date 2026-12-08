@@ -1,41 +1,53 @@
-import { createLocalCache } from './local-cache.js';
+// Generic store for a user-scoped Firestore collection.
+//
+// Offline persistence belongs to the Firestore SDK (persistent IndexedDB
+// cache, see storage/index.js). This store only keeps an in-memory copy so
+// pages can read synchronously (getCached) and apply optimistic updates.
+
+const DEFAULT_MEMORY_TTL = 5 * 60 * 1000;
 
 export function createDomainStore(config, deps) {
   const {
-    collectionName, localCacheKey, localTimestampKey, cacheTTL,
-    normalize, serialize, sortFn,
-    emitCachedOnSubscribe = false, writeDebounce = 0,
+    collectionName, normalize, serialize, sortFn,
+    emitCachedOnSubscribe = false, memoryTTL = DEFAULT_MEMORY_TTL,
   } = config;
-  const { firestore, auth, localStorage, perfMonitor } = deps;
-
-  const cache = createLocalCache({
-    key: localCacheKey, timestampKey: localTimestampKey,
-    ttl: cacheTTL, localStorage, writeDebounce,
-  });
+  const { firestore, auth, perfMonitor } = deps;
 
   const collectionRef = firestore.collection(collectionName);
 
+  let memory = null;
+  let memoryAt = 0;
+  let activeListeners = 0;
+
+  function setMemory(items) {
+    memory = items;
+    memoryAt = Date.now();
+  }
+
+  function sortItems(items) {
+    return sortFn ? items.sort(sortFn) : items;
+  }
+
   function getCached() {
-    const mem = cache.getMemory();
-    if (mem) return [...mem];
-    const local = cache.read().map(item => normalize(item, item?.id));
-    cache.setMemory(local);
-    return [...local];
+    return memory ? [...memory] : [];
   }
 
   function _setCache(items) {
-    cache.setMemory(items);
-    cache.write(items);
+    setMemory(items);
   }
 
   function updateCache(mutator) {
-    const current = cache.getMemory() || cache.read().map(item => normalize(item, item?.id));
-    const working = Array.isArray(current) ? [...current] : [];
-    const next = mutator(working) || [];
-    const sorted = sortFn ? next.sort(sortFn) : next;
-    cache.setMemory(sorted);
-    cache.write(sorted);
-    return sorted;
+    const working = memory ? [...memory] : [];
+    const next = sortItems(mutator(working) || []);
+    setMemory(next);
+    return next;
+  }
+
+  // Memory is current while a snapshot listener is attached; otherwise it is
+  // trusted for memoryTTL to avoid re-reading the collection on every call.
+  function isMemoryFresh() {
+    if (!memory) return false;
+    return activeListeners > 0 || (Date.now() - memoryAt) < memoryTTL;
   }
 
   function subscribe(callback) {
@@ -43,28 +55,24 @@ export function createDomainStore(config, deps) {
     // The listener attaches only after the async auth lookup. If the caller
     // unsubscribes before then, skip attaching so the listener can't leak.
     let cancelled = false;
+    let attached = false;
 
-    if (emitCachedOnSubscribe) {
-      const cached = cache.read().map(item => normalize(item, item?.id));
-      if (cached.length > 0) {
-        cache.setMemory(cached);
-        callback(cached);
-      }
+    if (emitCachedOnSubscribe && memory && memory.length > 0) {
+      callback([...memory]);
     }
 
     auth.getCurrentUserId().then(userId => {
       if (!userId || cancelled) return;
       const q = firestore.query(collectionRef, firestore.where('userId', '==', userId));
+      attached = true;
+      activeListeners += 1;
       unsubscribe = firestore.onSnapshot(q, (snapshot) => {
-        const items = snapshot.docs.map(doc => normalize(doc.data() || {}, doc.id));
-        const sorted = sortFn ? items.sort(sortFn) : items;
-        cache.setMemory(sorted);
-        cache.write(sorted);
-        callback(sorted);
+        const items = sortItems(snapshot.docs.map(doc => normalize(doc.data() || {}, doc.id)));
+        setMemory(items);
+        callback(items);
       }, (error) => {
         console.error(`[${collectionName}] Snapshot error:`, error);
-        const mem = cache.getMemory();
-        if (mem) callback([...mem]);
+        if (memory) callback([...memory]);
       });
     }).catch(error => {
       console.error(`[${collectionName}] Auth error in subscribe:`, error);
@@ -72,11 +80,15 @@ export function createDomainStore(config, deps) {
 
     return () => {
       cancelled = true;
+      if (attached) {
+        attached = false;
+        activeListeners -= 1;
+      }
       unsubscribe();
     };
   }
 
-  // Base save — domain stores that use mutation queue will override this
+  // Base save — domain stores that use the write runner override this
   async function save(item) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
@@ -109,31 +121,20 @@ export function createDomainStore(config, deps) {
   }
 
   async function getAll({ force = false } = {}) {
-    const valid = cache.isValid();
-    const mem = cache.getMemory();
-
-    if (!force && mem && valid) {
+    if (!force && isMemoryFresh()) {
       perfMonitor.trackCacheHit(collectionName);
-      return [...mem];
-    }
-    if (!force && mem && !valid) {
-      perfMonitor.trackCacheHit(`${collectionName}-stale`);
-      fetchFromFirestore().catch(err => {
-        console.warn(`[${collectionName}] Background refresh failed`, err);
-      });
-      return [...mem];
+      return [...memory];
     }
     perfMonitor.trackCacheMiss(collectionName);
     try {
       return await fetchFromFirestore();
     } catch (error) {
-      console.error(`[${collectionName}] Firestore fetch failed, using cache`, error);
-      const local = cache.read().map(item => normalize(item, item?.id));
-      cache.setMemory(local);
-      return [...local];
+      console.error(`[${collectionName}] Firestore fetch failed, using memory`, error);
+      return getCached();
     }
   }
 
+  // With the persistent cache, getDocs answers from IndexedDB when offline.
   async function fetchFromFirestore() {
     perfMonitor.startTimer(`fetch_${collectionName}`);
     const userId = await auth.getCurrentUserId();
@@ -141,12 +142,10 @@ export function createDomainStore(config, deps) {
     const q = firestore.query(collectionRef, firestore.where('userId', '==', userId));
     const snapshot = await firestore.getDocs(q);
     perfMonitor.trackRead(snapshot.size);
-    const items = snapshot.docs.map(doc => normalize(doc.data() || {}, doc.id));
-    const sorted = sortFn ? items.sort(sortFn) : items;
-    cache.setMemory(sorted);
-    cache.write(sorted);
+    const items = sortItems(snapshot.docs.map(doc => normalize(doc.data() || {}, doc.id)));
+    setMemory(items);
     perfMonitor.endTimer(`fetch_${collectionName}`);
-    return [...sorted];
+    return [...items];
   }
 
   return {

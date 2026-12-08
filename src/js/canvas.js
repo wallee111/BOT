@@ -13,7 +13,7 @@ import { createCanvasEngine } from './canvas-engine.js';
 import { createCardManager } from './canvas-cards.js';
 import { createHeaderManager } from './canvas-headers.js';
 import { createSelectionManager } from './canvas-selection.js';
-import { initThreadNotes, attachThread, openThread, closeThread } from './thread-notes.js';
+import { initComments, attachThread, openThread, closeThread } from './comments.js';
 import { createOverlayDragController } from './canvas-overlay-drag.js';
 
 // ── DOM refs ────────────────────────────────────────────────────
@@ -159,7 +159,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     initToolbar();
-    initThreadNotes();
+    initComments();
     initThreadPanel();
     overlayDragCtrl = createOverlayDragController(addOverlay, viewportEl);
 
@@ -563,7 +563,7 @@ function openThreadPanel(ideaId, triggerEl) {
     preview.innerHTML = `<p class="canvas-thread-panel__idea-text">${escapeHtml(idea.text)}</p>`;
     threadPanelBody.appendChild(preview);
 
-    // Thread notes container (attachThread will add the thread UI here)
+    // Comments container (attachThread will add the thread UI here)
     const threadHost = document.createElement('div');
     threadHost.className = 'canvas-thread-panel__thread-host';
     threadPanelBody.appendChild(threadHost);

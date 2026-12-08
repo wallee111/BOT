@@ -1,36 +1,22 @@
 import {
-  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc,
-  writeBatch, query, where, onSnapshot, deleteField, addDoc, orderBy, limit,
-  enableIndexedDbPersistence, enableMultiTabIndexedDbPersistence, Timestamp,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  collection, doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc,
+  writeBatch, query, where, onSnapshot, deleteField, addDoc, orderBy, limit, Timestamp,
 } from 'firebase/firestore';
 import { app } from '../firebase.js';
 import { getCurrentUserId } from '../auth.js';
 import { perfMonitor } from '../performance.js';
+import { showToast } from '../toast.js';
 import { createStorage } from './create-storage.js';
+import { WRITE_FAILED_EVENT } from './write-runner.js';
 
-const db = getFirestore(app);
-
-// Persistence setup — full fallback chain
-try {
-  enableMultiTabIndexedDbPersistence(db).catch((err) => {
-    if (err.code === 'failed-precondition') {
-      console.warn('[Firestore] Multi-tab persistence unavailable, trying single-tab');
-      enableIndexedDbPersistence(db).catch((innerErr) => {
-        if (innerErr.code === 'unimplemented') {
-          console.warn('[Firestore] Persistence not available in this browser');
-        } else {
-          console.error('[Firestore] Error enabling persistence:', innerErr);
-        }
-      });
-    } else if (err.code === 'unimplemented') {
-      console.warn('[Firestore] Persistence not available in this browser');
-    } else {
-      console.error('[Firestore] Error enabling multi-tab persistence:', err);
-    }
-  });
-} catch (err) {
-  console.error('[Firestore] Persistence setup error:', err);
-}
+// The SDK's IndexedDB cache is the single offline layer: it serves reads
+// while offline, queues writes durably and replays them on reconnect. If
+// IndexedDB is unavailable the SDK falls back to a memory cache on its own.
+// This must be the first Firestore call for this app (no getFirestore before it).
+const db = initializeFirestore(app, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+});
 
 // Wrap Firestore SDK into adapter
 const firestoreAdapter = {
@@ -64,16 +50,18 @@ export const storage = createStorage({
   emitEvent: (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail })),
 });
 
-// Side effects previously at module scope in storage.js
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  window.addEventListener('online', () => {
-    storage.mutations.flush().catch(err =>
-      console.warn('Unable to flush pending mutations on reconnect', err)
-    );
+  // Writes no longer wait for the server, so a rejected write (rules,
+  // validation) is reported here. The next snapshot reverts the local change.
+  window.addEventListener(WRITE_FAILED_EVENT, () => {
+    showToast('A change could not be saved. Please try again.', { tone: 'error' });
   });
+
+  // One-time: replay writes left in the old localStorage queue by the
+  // previous app version, so no unsynced offline edit is lost.
   setTimeout(() => {
-    storage.mutations.flush().catch(err =>
-      console.warn('Initial mutation flush failed', err)
+    storage.replayLegacyQueue().catch(err =>
+      console.warn('Legacy queue replay failed', err)
     );
   }, 1000);
 }

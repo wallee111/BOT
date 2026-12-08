@@ -1,7 +1,6 @@
 import { createDomainStore } from '../domain-store.js';
 
 const COLLECTION = 'noteFolders';
-const CACHE_KEY = 'note_folders_v1';
 
 function normalizeNoteFolder(source = {}, fallbackId) {
   const data = source || {};
@@ -32,12 +31,11 @@ function normalizeNoteFolder(source = {}, fallbackId) {
   };
 }
 
-export function createNoteFoldersStore(deps, mutationQueue, pageNotesStore) {
+export function createNoteFoldersStore(deps, writer, pageNotesStore) {
   const { firestore, auth } = deps;
 
   const store = createDomainStore({
     collectionName: COLLECTION,
-    localCacheKey: CACHE_KEY,
     normalize: normalizeNoteFolder,
     serialize: (item) => item,
     sortFn: (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
@@ -48,7 +46,7 @@ export function createNoteFoldersStore(deps, mutationQueue, pageNotesStore) {
 
   // --- Mutation executors ---
 
-  mutationQueue.register('saveNoteFolder', async (payload) => {
+  writer.register('saveNoteFolder', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     const firestorePayload = { ...payload };
     if (typeof firestorePayload.createdAt === 'number') {
@@ -60,7 +58,7 @@ export function createNoteFoldersStore(deps, mutationQueue, pageNotesStore) {
     await firestore.setDoc(docRef, firestorePayload);
   });
 
-  mutationQueue.register('deleteNoteFolder', async (payload) => {
+  writer.register('deleteNoteFolder', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     await firestore.deleteDoc(docRef);
   });
@@ -82,7 +80,7 @@ export function createNoteFoldersStore(deps, mutationQueue, pageNotesStore) {
       userId,
     };
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'saveNoteFolder',
       payload,
       userId,
@@ -106,14 +104,15 @@ export function createNoteFoldersStore(deps, mutationQueue, pageNotesStore) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
 
-    // CASCADE: move all notes in this folder to root (folderId: null)
-    const notes = pageNotesStore.getCached();
+    // CASCADE: move all notes in this folder to root (folderId: null).
+    // getAll, not getCached: memory may be empty if notes were not loaded yet.
+    const notes = await pageNotesStore.getAll();
     const notesInFolder = notes.filter((n) => n.folderId === id);
     for (const note of notesInFolder) {
       await pageNotesStore.save({ ...note, folderId: null });
     }
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'deleteNoteFolder',
       payload: { id },
       userId,

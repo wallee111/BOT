@@ -1,6 +1,6 @@
 import { generateLocalId } from '../utils.js';
 
-const CACHE_KEY = 'notes_v1_cache';
+const CACHE_KEY = 'comments_v1_cache';
 
 function readCache(localStorage) {
   try {
@@ -27,7 +27,7 @@ function setCacheForIdea(localStorage, ideaId, notes) {
   writeCache(localStorage, all);
 }
 
-export function createThreadNotesStore(deps) {
+export function createCommentsStore(deps) {
   const { firestore, auth, localStorage } = deps;
 
   function collectionPath(ideaId) {
@@ -102,7 +102,12 @@ export function createThreadNotesStore(deps) {
 
     try {
       const collRef = firestore.collection(collectionPath(ideaId));
-      const docRef = await firestore.addDoc(collRef, { text, userId, createdAt });
+      // Firestore rules require createdAt to be a Timestamp, not a number
+      const docRef = await firestore.addDoc(collRef, {
+        text,
+        userId,
+        createdAt: firestore.Timestamp.fromMillis(createdAt),
+      });
 
       // Replace local id with real Firestore id
       const current = getCacheForIdea(localStorage, ideaId);

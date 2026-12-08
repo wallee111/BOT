@@ -224,7 +224,7 @@ function createDemoCanvas() {
   return { load, save, subscribe };
 }
 
-function createDemoThreadNotes() {
+function createDemoComments() {
   const threads = JSON.parse(JSON.stringify(SEED_THREAD_NOTES));
   const listenersByIdea = new Map();
 
@@ -312,7 +312,7 @@ export function getDemoStorage() {
     },
   };
   const canvas = createDemoCanvas();
-  const threadNotes = createDemoThreadNotes();
+  const comments = createDemoComments();
   const todosBase = createMemoryStore(SEED_TODOS, {
     sortFn: (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
   });
@@ -339,12 +339,9 @@ export function getDemoStorage() {
     pageNotes,
     noteFolders,
     canvas,
-    threadNotes,
+    comments,
     todos,
-    mutations: {
-      getPendingCount: () => 0,
-      flush: () => Promise.resolve(),
-    },
+    replayLegacyQueue: () => Promise.resolve(0),
   };
 
   return instance;

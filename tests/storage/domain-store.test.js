@@ -89,23 +89,29 @@ describe('createDomainStore', () => {
     expect(callback).not.toHaveBeenCalled();
   });
 
-  it('emitCachedOnSubscribe fires cached data before listener', async () => {
-    deps.localStorage.setItem('items_cache', JSON.stringify([{ id: 'c1', text: 'cached', userId: 'user-1' }]));
+  it('emitCachedOnSubscribe fires in-memory data before listener', async () => {
     store = createDomainStore({
-      collectionName: 'items', localCacheKey: 'items_cache',
-      localTimestampKey: 'items_cache_ts', cacheTTL: 5000,
-      normalize, serialize, emitCachedOnSubscribe: true,
+      collectionName: 'items', normalize, serialize, emitCachedOnSubscribe: true,
     }, deps);
+    store._setCache([{ id: 'c1', text: 'cached', userId: 'user-1' }]);
     const callback = vi.fn();
     store.subscribe(callback);
     expect(callback).toHaveBeenCalledTimes(1);
     expect(callback.mock.calls[0][0][0].id).toBe('c1');
   });
 
-  it('getAll returns cached data when valid', async () => {
+  it('does not write anything to localStorage', async () => {
+    const setItem = vi.spyOn(deps.localStorage, 'setItem');
+    deps.firestore._seed('items', 'item-1', { text: 'hello', userId: 'user-1' });
+    store.subscribe(vi.fn());
+    await store.getAll({ force: true });
+    store.updateCache(items => items);
+    await new Promise(r => setTimeout(r, 10));
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('getAll returns in-memory data when fresh', async () => {
     store._setCache([{ id: 'i1', text: 'a', userId: 'user-1' }]);
-    // Make cache valid by writing timestamp
-    deps.localStorage.setItem('items_cache_ts', Date.now().toString());
     const result = await store.getAll();
     expect(result).toEqual([{ id: 'i1', text: 'a', userId: 'user-1' }]);
     expect(deps.perfMonitor.trackCacheHit).toHaveBeenCalledWith('items');
@@ -118,13 +124,28 @@ describe('createDomainStore', () => {
     expect(deps.perfMonitor.trackCacheMiss).toHaveBeenCalledWith('items');
   });
 
-  it('getAll returns stale cache and refreshes in background', async () => {
+  it('getAll refetches when memory is older than memoryTTL', async () => {
+    store = createDomainStore({
+      collectionName: 'items', normalize, serialize, memoryTTL: 0,
+    }, deps);
     store._setCache([{ id: 'i1', text: 'stale', userId: 'user-1' }]);
-    // Set an expired timestamp
-    deps.localStorage.setItem('items_cache_ts', (Date.now() - 10000).toString());
     deps.firestore._seed('items', 'i1', { text: 'fresh', userId: 'user-1' });
     const result = await store.getAll();
-    expect(result[0].text).toBe('stale');
-    expect(deps.perfMonitor.trackCacheHit).toHaveBeenCalledWith('items-stale');
+    expect(result[0].text).toBe('fresh');
+    expect(deps.perfMonitor.trackCacheMiss).toHaveBeenCalledWith('items');
+  });
+
+  it('getAll trusts memory while a listener is attached, even past memoryTTL', async () => {
+    store = createDomainStore({
+      collectionName: 'items', normalize, serialize, memoryTTL: 0,
+    }, deps);
+    deps.firestore._seed('items', 'i1', { text: 'live', userId: 'user-1' });
+    const callback = vi.fn();
+    store.subscribe(callback);
+    await vi.waitFor(() => expect(callback).toHaveBeenCalled());
+    const getDocs = vi.spyOn(deps.firestore, 'getDocs');
+    const result = await store.getAll();
+    expect(result[0].text).toBe('live');
+    expect(getDocs).not.toHaveBeenCalled();
   });
 });
