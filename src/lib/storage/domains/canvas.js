@@ -1,7 +1,6 @@
 import { generateLocalId } from '../utils.js';
 
 const LOCAL_CANVAS_KEY = 'canvas_layout_v1';
-const SAVE_DEBOUNCE_MS = 1500;
 
 const DEFAULT_CANVAS_LAYOUT = {
   cards: [],
@@ -35,8 +34,6 @@ function normalizeCanvasLayout(data) {
 
 export function createCanvasStore(deps) {
   const { firestore, auth, localStorage } = deps;
-
-  let _saveTimer = null;
 
   function readFromLocal() {
     try {
@@ -75,21 +72,21 @@ export function createCanvasStore(deps) {
     return local ?? normalizeCanvasLayout(DEFAULT_CANVAS_LAYOUT);
   }
 
-  function save(layout) {
+  // The page controller (src/js/canvas.js) owns the single save debounce,
+  // so this writes at once: localStorage first, then Firestore.
+  async function save(layout) {
     const normalized = normalizeCanvasLayout(layout);
     writeToLocal(normalized);
 
-    if (_saveTimer) clearTimeout(_saveTimer);
-    _saveTimer = setTimeout(async () => {
-      try {
-        const userId = await auth.getCurrentUserId();
-        if (!userId) return;
-        const docRef = firestore.doc('canvasLayouts', userId);
-        await firestore.setDoc(docRef, normalized);
-      } catch {
-        // ignore Firestore write failures; data is safe in localStorage
-      }
-    }, SAVE_DEBOUNCE_MS);
+    try {
+      const userId = await auth.getCurrentUserId();
+      if (!userId) return;
+      const docRef = firestore.doc('canvasLayouts', userId);
+      // firestore.rules require userId on create of canvasLayouts/{userId}.
+      await firestore.setDoc(docRef, { ...normalized, userId });
+    } catch (error) {
+      console.warn('[canvasStore] Firestore save failed:', error);
+    }
   }
 
   function subscribe(callback) {

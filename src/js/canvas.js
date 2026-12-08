@@ -265,6 +265,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 // this only needs to cover the palette (category settings).
 
 document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+        flushPendingSave();
+        return;
+    }
     if (document.visibilityState === 'visible') {
         categories.getPalette({ force: true }).then(palette => {
             categoryPalette = palette;
@@ -326,21 +330,33 @@ function removeLayoutHeader(id) {
     layout.headers = layout.headers.filter(h => h.id !== id);
 }
 
+function saveNow() {
+    saveTimer = null;
+    layout.viewport = engine.getState();
+    isSavingLocally = true;
+    canvas.save(layout);
+    // Reset the guard after the Firestore round-trip completes.
+    // canvas.save() writes at once (this debounce is the only one), so 4 s
+    // covers the network round-trip. The JSON.stringify equality guard in
+    // subscribeToCanvasLayout is a second safety net if the snapshot is late.
+    setTimeout(() => { isSavingLocally = false; }, 4000);
+}
+
 function debouncedSave() {
     if (!layoutLoaded) return; // Don't save until Firestore data is loaded
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-        layout.viewport = engine.getState();
-        isSavingLocally = true;
-        canvas.save(layout);
-        // Reset the guard after the Firestore round-trip completes.
-        // saveCanvasLayout has its own 1500 ms internal debounce before the write fires,
-        // leaving only ~500 ms of this 2 s window for the actual network round-trip.
-        // The JSON.stringify equality guard in subscribeToCanvasLayout acts as a
-        // secondary safety net if the snapshot arrives after this flag resets.
-        setTimeout(() => { isSavingLocally = false; }, 4000);
-    }, 800);
+    saveTimer = setTimeout(saveNow, 800);
 }
+
+// Write a pending save at once when the page goes away (MPA navigation,
+// tab close, app backgrounded), so a move made just before leaving is kept.
+function flushPendingSave() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveNow();
+}
+
+window.addEventListener('pagehide', flushPendingSave);
 
 // ── Toolbar ─────────────────────────────────────────────────────
 
