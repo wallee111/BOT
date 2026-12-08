@@ -4,11 +4,8 @@
  * Supports inline expansion on mobile and detail pane on desktop
  */
 
-import { storage } from '../lib/storage/index.js';
-import { isDemo } from '../lib/demo/demo-mode.js';
-import { getDemoStorage } from '../lib/demo/demo-storage.js';
-const activeStorage = isDemo() ? getDemoStorage() : storage;
-const { comments } = activeStorage;
+import { getActiveStorage } from '../lib/storage/active-storage.js';
+const { comments } = getActiveStorage();
 import { escapeHtml, formatTime } from '../lib/utils.js';
 import { showToast } from '../lib/toast.js';
 import { initSwipeGestures, cleanupSwipeGestures } from './idea-bubble.js';

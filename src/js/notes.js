@@ -4,11 +4,9 @@ import "../styles/style.v1.css";
 import "../styles/notes.css";
 
 // ── Module imports ─────────────────────────────────────────────
-import { storage } from '../lib/storage/index.js';
+import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
-import { getDemoStorage } from '../lib/demo/demo-storage.js';
-const activeStorage = isDemo() ? getDemoStorage() : storage;
-const { pageNotes, noteFolders } = activeStorage;
+const { pageNotes, noteFolders } = getActiveStorage();
 import { ensureAuthSession } from '../lib/auth.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';

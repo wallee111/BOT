@@ -1,10 +1,8 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
-import { storage } from '../lib/storage/index.js';
+import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
-import { getDemoStorage } from '../lib/demo/demo-storage.js';
-const activeStorage = isDemo() ? getDemoStorage() : storage;
-const { ideas, categories } = activeStorage;
+const { ideas, categories } = getActiveStorage();
 import {
     escapeHtml,
     getCategoryAppearance,

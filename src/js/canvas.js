@@ -1,11 +1,9 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
 import "../styles/canvas.css";
-import { storage } from '../lib/storage/index.js';
+import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
-import { getDemoStorage } from '../lib/demo/demo-storage.js';
-const activeStorage = isDemo() ? getDemoStorage() : storage;
-const { ideas, categories, canvas } = activeStorage;
+const { ideas, categories, canvas } = getActiveStorage();
 import { getCategoryAppearance, escapeHtml } from '../lib/utils.js';
 import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
 import { showToast } from '../lib/toast.js';

@@ -10,8 +10,8 @@
  */
 
 import { getCategoryAppearance, escapeHtml, normalizeCategories, formatTime, extractTags, highlightTags } from '../lib/utils.js';
-import { storage } from '../lib/storage/index.js';
-const { ideas } = storage;
+import { getActiveStorage } from '../lib/storage/active-storage.js';
+const { ideas } = getActiveStorage();
 import { initSwipeGestures, cleanupSwipeGestures } from './idea-bubble.js';
 import { updateNoteCount } from './comments.js';
 import { showToast } from '../lib/toast.js';
