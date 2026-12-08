@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'pwa-cache-mwtj4wu0';
+const CACHE_VERSION = 'pwa-cache-mxf46ytt';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
