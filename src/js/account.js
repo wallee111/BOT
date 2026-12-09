@@ -1,14 +1,12 @@
 import "../styles/account.css";
 import "../styles/main.css";
 import "../styles/style.v1.css";
-import {
-  ensureAuthSession,
-  getCurrentUserProfile,
-  signOutUser
-} from '../lib/auth.js';
+import { getCurrentUserProfile, signOutUser } from '../lib/auth.js';
+import { initAppShell } from '../lib/app-shell.js';
+import { initThemeToggle, THEME_CHANGE_EVENT } from '../lib/theme.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { signOutAndClear } from '../lib/sign-out.js';
-import { resetLocalPersistence, waitForPendingWritesWithin } from '../lib/storage/active-storage.js';
+import { resetLocalPersistence, waitForPendingWritesWithin } from '../lib/storage/persistence.js';
 
 const userEmailDisplay = document.getElementById('userEmailDisplay');
 const signOutBtn = document.getElementById('signOutBtn');
@@ -17,17 +15,9 @@ const signOutBtn = document.getElementById('signOutBtn');
  * Load and display the user's email
  */
 async function loadProfile() {
-  try {
-    const user = await ensureAuthSession({ requireAuth: true });
-    if (!user) {
-      window.location.href = 'signin.html';
-      return;
-    }
-  } catch (error) {
-    console.error('[account] Auth required but failed:', error);
-    window.location.href = 'signin.html';
-    return;
-  }
+  // No pending-writes check here: it would load Firestore on this page.
+  const { user } = await initAppShell({ page: 'account', trackPendingWrites: false });
+  if (!user) return;
 
   const currentProfile = await getCurrentUserProfile();
   if (!currentProfile) {
@@ -68,37 +58,16 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
-// --- Theme Toggle ---
-(function() {
-    const THEME_KEY = 'bot_theme_v1';
-    const saved = localStorage.getItem(THEME_KEY) || 'dark';
-    document.documentElement.setAttribute('data-theme', saved);
+// --- Theme switch on the Account page ---
+// The shell wires the sidebar and top-bar toggles; this page also has a
+// labelled switch that shows the current theme.
+function updateThemeSwitch() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.getElementById('themeToggleAccount')?.setAttribute('aria-checked', isDark ? 'true' : 'false');
+  const label = document.getElementById('themeLabel');
+  if (label) label.textContent = isDark ? 'Dark mode' : 'Light mode';
+}
 
-    function updateToggleState() {
-        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-        const btn = document.getElementById('themeToggleAccount');
-        const label = document.getElementById('themeLabel');
-        if (btn) {
-            btn.setAttribute('aria-checked', isDark ? 'true' : 'false');
-        }
-        if (label) {
-            label.textContent = isDark ? 'Dark mode' : 'Light mode';
-        }
-    }
-
-    const toggle = () => {
-        const current = document.documentElement.getAttribute('data-theme') || 'dark';
-        const next = current === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem(THEME_KEY, next);
-        updateToggleState();
-    };
-
-    // Handle all theme toggles
-    document.getElementById('themeToggleSidebar')?.addEventListener('click', toggle);
-    document.getElementById('themeToggle')?.addEventListener('click', toggle);
-    document.getElementById('themeToggleAccount')?.addEventListener('click', toggle);
-
-    // Initialize state on load (module scripts run after DOMContentLoaded)
-    updateToggleState();
-})();
+initThemeToggle(['themeToggleAccount']);
+document.addEventListener(THEME_CHANGE_EVENT, updateThemeSwitch);
+updateThemeSwitch();

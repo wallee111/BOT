@@ -35,10 +35,25 @@ function normalizeCanvasLayout(data) {
 export function createCanvasStore(deps) {
   const { firestore, auth, localStorage } = deps;
 
-  function readFromLocal() {
+  // The local copy is stamped with the user it belongs to. An open Canvas
+  // tab can still save after its user signed out in another tab; the stamp
+  // stops the next user from loading that layout. Saves stamp it at once
+  // (no await), so the unload flush still writes synchronously.
+  let lastKnownUserId = null;
+
+  // Returns { layout, legacy }. A legacy copy was saved before the user
+  // stamp existed: it has no userId key at all (writeToLocal always writes
+  // the key, even as null), so it is not proof of another user's layout.
+  function readFromLocal(userId) {
     try {
       const stored = localStorage.getItem(LOCAL_CANVAS_KEY);
-      return stored ? normalizeCanvasLayout(JSON.parse(stored)) : null;
+      if (!stored || !userId) return null;
+      const data = JSON.parse(stored);
+      if (data?.userId === userId) return { layout: normalizeCanvasLayout(data), legacy: false };
+      if (data && typeof data === 'object' && !('userId' in data)) {
+        return { layout: normalizeCanvasLayout(data), legacy: true };
+      }
+      return null;
     } catch {
       return null;
     }
@@ -46,14 +61,13 @@ export function createCanvasStore(deps) {
 
   function writeToLocal(layout) {
     try {
-      localStorage.setItem(LOCAL_CANVAS_KEY, JSON.stringify(layout));
+      localStorage.setItem(LOCAL_CANVAS_KEY, JSON.stringify({ ...layout, userId: lastKnownUserId }));
     } catch {
       // ignore
     }
   }
 
-  async function fetchFromFirestore() {
-    const userId = await auth.getCurrentUserId();
+  async function fetchFromFirestore(userId) {
     if (!userId) return null;
     const docRef = firestore.doc('canvasLayouts', userId);
     const snap = await firestore.getDoc(docRef);
@@ -62,14 +76,32 @@ export function createCanvasStore(deps) {
   }
 
   async function load() {
-    const local = readFromLocal();
+    let userId = null;
     try {
-      const remote = await fetchFromFirestore();
+      userId = await auth.getCurrentUserId();
+    } catch {
+      // treat as signed out
+    }
+    if (userId) lastKnownUserId = userId;
+    const local = readFromLocal(userId);
+    let remoteRead = false;
+    try {
+      const remote = await fetchFromFirestore(userId);
+      remoteRead = true;
       if (remote) return remote;
     } catch {
       // fall through to local
     }
-    return local ?? normalizeCanvasLayout(DEFAULT_CANVAS_LAYOUT);
+    if (local?.legacy) {
+      // Adopt a legacy copy only when Firestore confirms this user has no
+      // layout yet: stamp it and save it, so it is adopted once.
+      if (!remoteRead) return normalizeCanvasLayout(DEFAULT_CANVAS_LAYOUT);
+      writeToLocal(local.layout);
+      firestore.setDoc(firestore.doc('canvasLayouts', userId), { ...local.layout, userId })
+        .catch(error => console.warn('[canvasStore] Firestore save failed:', error));
+      return local.layout;
+    }
+    return local?.layout ?? normalizeCanvasLayout(DEFAULT_CANVAS_LAYOUT);
   }
 
   // The page controller (src/js/canvas.js) owns the single save debounce,
@@ -81,6 +113,7 @@ export function createCanvasStore(deps) {
     try {
       const userId = await auth.getCurrentUserId();
       if (!userId) return;
+      lastKnownUserId = userId;
       const docRef = firestore.doc('canvasLayouts', userId);
       // firestore.rules require userId on create of canvasLayouts/{userId}.
       await firestore.setDoc(docRef, { ...normalized, userId });
@@ -94,6 +127,7 @@ export function createCanvasStore(deps) {
 
     auth.getCurrentUserId().then(userId => {
       if (!userId) return;
+      lastKnownUserId = userId;
       const docRef = firestore.doc('canvasLayouts', userId);
       unsubscribe = firestore.onSnapshot(docRef, (snap) => {
         if (!snap.exists()) {

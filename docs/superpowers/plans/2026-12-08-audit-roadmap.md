@@ -16,7 +16,7 @@
 | :--- | :--- | :--- | :--- |
 | 0 — Commit the open `phase-1-data-layer` work | Phase 1 plan, Task 0 | Ready | 4 commits |
 | 1 — Stabilize data and demo bugs | [2026-12-08-audit-phase-1-stabilize.md](./2026-12-08-audit-phase-1-stabilize.md) | **Ready** | 10 tasks, about 13 commits |
-| 2 — Hygiene, bundle size, tests | To write after Phase 1 merges | Outline below | about 12 tasks |
+| 2 — Hygiene, bundle size, tests | [2026-12-08-audit-phase-2-hygiene.md](./2026-12-08-audit-phase-2-hygiene.md) | **Done except Tasks 14 and 15** (branch `phase-2-hygiene`; Task 14 needs Java, Task 15 waits for PR #6) | 16 tasks, 27 commits |
 | 3 — Product and iOS upgrades | Needs a design (brainstorming) first | Outline below | 4 features |
 
 ## Findings added during verification (not in the report)
@@ -73,4 +73,4 @@ Each item below is a new feature. It gets its own `superpowers:brainstorming` se
 
 - Phase 1 Task 8: in demo mode, the Account links become "Sign in" links. Confirm this, or choose to hide them.
 - Phase 1 Task 10: the `prod` rules deploy, and the PR to `main`.
-- Phase 2 task 10: what to do with the three subprojects.
+- ~~Phase 2 task 10: what to do with the three subprojects.~~ Decided: local `experimental` branch (Phase 2 Task 12).

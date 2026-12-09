@@ -1,5 +1,5 @@
 import { createDomainStore } from '../domain-store.js';
-import { normalizeCategories } from '../../utils.js';
+import { normalizeCategories, extractTags } from '../../utils.js';
 
 const COLLECTION = 'ideas';
 
@@ -234,7 +234,8 @@ export function createIdeasStore(deps, writer) {
     return true;
   }
 
-  async function updateText(id, text, tags) {
+  // Tags always follow the text unless the caller gives them explicitly.
+  async function updateText(id, text, tags = extractTags(text)) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
 

@@ -8,6 +8,7 @@ import {
   SEED_TODOS,
 } from './seed-data.js';
 import { DEMO_STATE_PREFIX } from './demo-mode.js';
+import { extractTags } from '../utils.js';
 
 let instance = null;
 
@@ -123,8 +124,8 @@ function createDemoIdeas() {
   function setCategories(id, categories) {
     return store.update(id, { categories, category: categories[0] || '' });
   }
-  function updateText(id, text, tags) {
-    return store.update(id, { text, tags: tags || [] });
+  function updateText(id, text, tags = extractTags(text)) {
+    return store.update(id, { text, tags });
   }
   function updatePriority(id, priority) {
     return store.update(id, { priority });

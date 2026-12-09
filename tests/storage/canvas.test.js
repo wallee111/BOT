@@ -59,6 +59,66 @@ describe('createCanvasStore', () => {
     await vi.waitFor(() => expect(callback).toHaveBeenCalled());
   });
 
+  describe('local copy belongs to one user (M3)', () => {
+    const workLayout = { cards: [{ categoryName: 'work', x: 1, y: 2, width: 100, bodyHeight: 50 }], headers: [], viewport: { panX: 0, panY: 0, zoom: 1 } };
+
+    it('load ignores a local layout saved for another user', async () => {
+      deps.localStorage.setItem('canvas_layout_v1', JSON.stringify({ ...workLayout, userId: 'other' }));
+      expect((await canvas.load()).cards).toEqual([]);
+    });
+
+    it('load adopts an unstamped local layout once when Firestore has none, and saves it with userId', async () => {
+      // Layouts saved before the user stamp existed have no userId.
+      deps.localStorage.setItem('canvas_layout_v1', JSON.stringify(workLayout));
+      expect((await canvas.load()).cards[0].categoryName).toBe('work');
+      await vi.waitFor(() => expect(deps.firestore._data.get('canvasLayouts/test-user')?.userId).toBe('test-user'));
+      expect(deps.firestore._data.get('canvasLayouts/test-user').cards[0].categoryName).toBe('work');
+      expect(JSON.parse(deps.localStorage.getItem('canvas_layout_v1')).userId).toBe('test-user');
+    });
+
+    it('load ignores a local layout stamped with no user (saved while signed out)', async () => {
+      deps.localStorage.setItem('canvas_layout_v1', JSON.stringify({ ...workLayout, userId: null }));
+      expect((await canvas.load()).cards).toEqual([]);
+    });
+
+    it('load prefers the Firestore layout over an unstamped local layout', async () => {
+      deps.localStorage.setItem('canvas_layout_v1', JSON.stringify(workLayout));
+      deps.firestore._seed('canvasLayouts', 'test-user', {
+        cards: [{ categoryName: 'home', x: 0, y: 0, width: 100, bodyHeight: 50 }], headers: [], viewport: {},
+      });
+      expect((await canvas.load()).cards[0].categoryName).toBe('home');
+    });
+
+    it('load does not adopt an unstamped local layout when Firestore cannot be read', async () => {
+      deps.localStorage.setItem('canvas_layout_v1', JSON.stringify(workLayout));
+      deps.firestore.getDoc = async () => { throw new Error('offline'); };
+      expect((await canvas.load()).cards).toEqual([]);
+    });
+
+    it('load uses the local layout of the current user when Firestore has none', async () => {
+      deps.localStorage.setItem('canvas_layout_v1', JSON.stringify({ ...workLayout, userId: 'test-user' }));
+      expect((await canvas.load()).cards[0].categoryName).toBe('work');
+    });
+
+    it('save stamps the local copy at once with the user from load', async () => {
+      await canvas.load();
+      canvas.save(workLayout);
+      expect(JSON.parse(deps.localStorage.getItem('canvas_layout_v1')).userId).toBe('test-user');
+    });
+
+    it('a save after sign-out in another tab is not shown to the next user', async () => {
+      let uid = 'user-a';
+      const shared = createTestDeps({ auth: { getCurrentUserId: async () => uid } });
+      const tabA = createCanvasStore(shared);
+      await tabA.load();
+      uid = null; // user A signs out in another tab
+      await tabA.save(workLayout);
+      uid = 'user-b';
+      const tabB = createCanvasStore(shared);
+      expect((await tabB.load()).cards).toEqual([]);
+    });
+  });
+
   it('normalizes viewport zoom to valid range', async () => {
     deps.firestore._seed('canvasLayouts', 'test-user', {
       cards: [], headers: [], viewport: { panX: 0, panY: 0, zoom: 999 },

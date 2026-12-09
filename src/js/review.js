@@ -1,23 +1,16 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
-import { isDemo } from '../lib/demo/demo-mode.js';
+import { initAppShell } from '../lib/app-shell.js';
+import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } from '../lib/idea-bubble.js';
 const { ideas, categories } = getActiveStorage();
-import { getCategoryAppearance, normalizeCategories, HEX_COLOR_PATTERN, escapeHtml, formatTime, formatTextContent } from '../lib/utils.js';
-import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
+import { normalizeCategories, extractTags } from '../lib/utils.js';
 import { initComments, attachThread, toggleThread, cleanupComments, closeDetailPane, openInDetailPane } from './comments.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 
 // Priority constants
-const PRIORITY_BADGES = {
-    urgent: '🔴',
-    high: '🟠',
-    medium: '🟡',
-    low: '⚪'
-};
-const PRIORITY_CYCLE = ['', 'urgent', 'high', 'medium', 'low'];
 
 const $ = s => document.querySelector(s);
 const list = $('#list');
@@ -175,39 +168,6 @@ function sortIdeas(ideas) {
     });
 }
 
-function renderCategoryChipElements(container, categories) {
-    if (!container) return;
-    container.innerHTML = '';
-
-    // Get the ideaId from the parent container
-    const parentGroup = container.closest('.category-chip-group');
-    const ideaId = parentGroup?.dataset.ideaId;
-
-    if (!categories.length) {
-        const chip = document.createElement('span');
-        chip.className = 'category-chip uncategorized';
-        chip.textContent = 'Uncategorized';
-        chip.dataset.categoryChip = parentGroup?.dataset.ideaId || '';
-        chip.dataset.ideaId = parentGroup?.dataset.ideaId || '';
-        chip.dataset.categoryName = '__uncategorized__';
-        chip.style.cursor = 'pointer';
-        container.appendChild(chip);
-        return;
-    }
-    categories.forEach(category => {
-        const appearance = getCategoryAppearance(category, categoryPalette);
-        const chip = document.createElement('span');
-        chip.className = ['category-chip', appearance.classes].filter(Boolean).join(' ');
-        applyAppearanceStyles(chip, appearance);
-        chip.textContent = category;
-        chip.dataset.categoryChip = ideaId || '';
-        chip.dataset.ideaId = ideaId || '';
-        chip.dataset.categoryName = category;
-        chip.style.cursor = 'pointer';
-        container.appendChild(chip);
-    });
-}
-
 // --- Category Edit Dropdown (shared controller) ---
 
 const categoryDropdown = createCategoryDropdownController({
@@ -343,16 +303,6 @@ async function updateCategoryList() {
     if (ideasCache && ideasCache.length >= 0) {
         render();
     }
-}
-
-function applyAppearanceStyles(target, appearance) {
-    if (!appearance.style) return;
-    appearance.style.split(';').forEach(rule => {
-        const [prop, value] = rule.split(':');
-        if (prop && value) {
-            target.style.setProperty(prop.trim(), value.trim());
-        }
-    });
 }
 
 
@@ -530,42 +480,30 @@ function resetSwipeState() {
     swipeState.currentX = 0;
 }
 
-function openInlineEditor(item) {
+function editIdea(item) {
     if (!item) return;
-    const panel = item.querySelector('.inline-edit');
-    const preview = item.querySelector('.idea-text-preview');
-    if (!panel) return;
-    const textarea = panel.querySelector('.inline-edit__input');
-
-    panel.hidden = false;
-    if (preview) preview.hidden = true;
-
-    item.classList.add('is-editing');
-    if (textarea) {
-        textarea.value = item.dataset.text || '';
-        // Auto-resize textarea to fit content
-        textarea.style.height = 'auto';
-        textarea.style.height = (textarea.scrollHeight + 10) + 'px';
-
-        requestAnimationFrame(() => {
-            textarea.focus();
-            textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-        });
-    }
-}
-
-function closeInlineEditor(item) {
-    if (!item) return;
-    const panel = item.querySelector('.inline-edit');
-    const preview = item.querySelector('.idea-text-preview');
-
-    if (panel) {
-        panel.hidden = true;
-    }
-    if (preview) {
-        preview.hidden = false;
-    }
-    item.classList.remove('is-editing');
+    const ideaId = item.dataset.id;
+    const bubble = item.querySelector('.idea-bubble');
+    const editor = openInlineEditor(bubble, {
+        text: item.dataset.text || '',
+        onSave: async (newValue) => {
+            try {
+                await ideas.updateText(ideaId, newValue);
+            } catch (error) {
+                console.error('Unable to update idea text', error);
+                showToast('Failed to save', { tone: 'error' });
+                throw error;
+            }
+            ideasCache = ideasCache.map(idea =>
+                idea.id === ideaId ? { ...idea, text: newValue, tags: extractTags(newValue) } : idea
+            );
+            item.dataset.text = newValue;
+            closeSwipeItem(item);
+            render();
+        },
+        onClose: () => item.classList.remove('is-editing'),
+    });
+    if (editor) item.classList.add('is-editing');
 }
 
 async function archiveIdeaFromSwipe(item) {
@@ -711,46 +649,7 @@ list.addEventListener('click', async e => {
     if (editBtn) {
         const item = editBtn.closest('.swipe-item');
         closeSwipeItem(item);
-        openInlineEditor(item);
-        return;
-    }
-
-    const saveBtn = e.target.closest('[data-inline-save]');
-    if (saveBtn) {
-        const item = saveBtn.closest('.swipe-item');
-        if (!item) return;
-        const ideaId = saveBtn.dataset.inlineSave;
-        const textarea = item.querySelector('.inline-edit__input');
-        const cancelBtn = item.querySelector('[data-inline-cancel]');
-        if (!textarea) return;
-        const newValue = textarea.value.trim();
-        if (!newValue) {
-            textarea.focus();
-            return;
-        }
-        saveBtn.disabled = true;
-        if (cancelBtn) cancelBtn.disabled = true;
-        try {
-            await ideas.updateText(ideaId, newValue);
-            ideasCache = ideasCache.map(idea =>
-                idea.id === ideaId ? { ...idea, text: newValue } : idea
-            );
-            item.dataset.text = newValue;
-            closeInlineEditor(item);
-            closeSwipeItem(item);
-            render();
-        } catch (error) {
-            console.error('Unable to update idea text', error);
-            saveBtn.disabled = false;
-            if (cancelBtn) cancelBtn.disabled = false;
-        }
-        return;
-    }
-
-    const cancelBtn = e.target.closest('[data-inline-cancel]');
-    if (cancelBtn) {
-        const item = cancelBtn.closest('.swipe-item');
-        closeInlineEditor(item);
+        editIdea(item);
         return;
     }
 
@@ -767,16 +666,6 @@ list.addEventListener('click', async e => {
             console.error('Unable to delete idea', error);
         }
         return;
-    }
-});
-
-list.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-        const inlinePanel = event.target.closest('.inline-edit');
-        if (inlinePanel) {
-            const cancelBtn = inlinePanel.querySelector('[data-inline-cancel]');
-            cancelBtn?.click();
-        }
     }
 });
 
@@ -894,24 +783,8 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
-    if (!isDemo()) {
-        try {
-            const user = await ensureAuthSession({ requireAuth: true });
-            if (!user) {
-                window.location.href = 'signin.html';
-                return;
-            }
-        } catch (error) {
-            console.error('[review] Auth required but failed:', error);
-            window.location.href = 'signin.html';
-            return;
-        }
-    }
-
-    if (isDemo()) {
-        const { injectDemoBanner } = await import('../lib/demo/demo-mode.js');
-        injectDemoBanner();
-    }
+    const { user, demo } = await initAppShell({ page: 'review' });
+    if (!demo && !user) return;
 
     // Initialize thread notes module
     initComments();
@@ -926,12 +799,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         } catch (e) { /* ignore */ }
 
-        // Load initial data
-        await Promise.all([
-            updateCategoryList(),
-            refreshIdeas({ force: true }),
-            refreshCategoryPalette()
-        ]);
+        // Load initial data. Ideas and the category list come from the live
+        // listener below, which sends the cached ideas at once and then
+        // every Firestore change, so start-up does not read all ideas again.
+        await refreshCategoryPalette();
     } catch (error) {
         console.error('[DOMContentLoaded] Error loading initial data:', error);
     }
@@ -943,11 +814,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Set up real-time listener for ideas (after auth succeeds)
     const unsubscribe = ideas.subscribe((ideas) => {
         ideasCache = ideas;
+        updateCategoryList().catch(console.error);
+        render();
+    });
+
+    // Live category colors in place of a 30 s poll.
+    const unsubscribeCategories = categories.subscribe((palette) => {
+        categoryPalette = palette || {};
         render();
     });
 
     window.addEventListener('beforeunload', () => {
         unsubscribe();
+        unsubscribeCategories();
         cleanupComments();
     });
 });
@@ -1014,65 +893,11 @@ function createIdeaListItem(idea) {
     const content = document.createElement('div');
     content.className = 'swipe-item__content';
 
-    const bubble = document.createElement('div');
-    bubble.className = 'idea-bubble';
-    if (idea.pinned) bubble.classList.add('is-pinned');
-    if (idea.priority) bubble.classList.add(`priority-${idea.priority}`);
-
-    const createdAt = Number(idea.createdAt) || 0;
-    const olderThanDay = (Date.now() - createdAt) > 24 * 60 * 60 * 1000;
-    const timeMarkup = olderThanDay
-        ? `${new Date(createdAt).toLocaleDateString([], { month: '2-digit', day: '2-digit' })} ${formatTime(createdAt)}`
-        : formatTime(createdAt);
-
-    const currentPriority = idea.priority || '';
-    const priorityEmoji = PRIORITY_BADGES[currentPriority] || '⚫';
-    const priorityTitle = currentPriority
-        ? `${currentPriority.charAt(0).toUpperCase() + currentPriority.slice(1)} priority - click to change`
-        : 'No priority - click to set';
-
-    const pinIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l3.5 3.5h-2v6l2.5 2.5v1.5l-4-2.3-4 2.3v-1.5L10.5 13V7H8.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"></path></svg>`;
-    const threadIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-4.5L12 21l-2.5-3.5H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8.5 9.5h7M8.5 13h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>`;
-
-    bubble.innerHTML = `
-        <div class="idea-body">
-            <div class="idea-header">
-                <div class="category-chip-group" data-idea-id="${idea.id}">
-                    <div class="category-chip-list"></div>
-                    <button type="button" class="category-add-btn" data-category-add-trigger="${idea.id}" aria-label="Add category" aria-haspopup="dialog"><span aria-hidden="true">+</span></button>
-                </div>
-                <div class="idea-meta">
-                    <button type="button" class="priority-dot" data-id="${idea.id}" data-priority="${currentPriority}" title="${priorityTitle}" aria-label="${priorityTitle}">${priorityEmoji}</button>
-                    <div class="idea-time">${timeMarkup}</div>
-                </div>
-            </div>
-            <p class="idea-text idea-text-preview">${formatTextContent(idea.text)}</p>
-            <div class="idea-footer">
-                <div class="idea-actions">
-                    <button type="button" class="idea-pin${idea.pinned ? ' is-active' : ''}" data-id="${idea.id}" data-pinned="${!!idea.pinned}" aria-pressed="${!!idea.pinned}" aria-label="${idea.pinned ? 'Unpin idea' : 'Pin idea'}">${pinIcon}</button>
-                    <button type="button" class="idea-thread" data-thread-id="${idea.id}" aria-label="Comments">${threadIcon}</button>
-                </div>
-            </div>
-        </div>
-    `;
-
-    renderCategoryChipElements(bubble.querySelector('.category-chip-list'), getIdeaCategories(idea));
+    const bubble = renderIdeaBubble(idea, { palette: categoryPalette, variant: 'review' });
 
     content.appendChild(bubble);
     item.appendChild(content);
 
-    // Inline Editor (hidden by default)
-    const editor = document.createElement('div');
-    editor.className = 'inline-edit';
-    editor.hidden = true;
-    editor.innerHTML = `
-        <textarea class="inline-edit__input" rows="3"></textarea>
-        <div class="inline-edit__actions">
-            <button type="button" data-inline-cancel>Cancel</button>
-            <button type="button" data-inline-save="${idea.id}">Save</button>
-        </div>
-    `;
-    item.appendChild(editor);
 
     // Attach thread notes (inline expandable notes)
     attachThread(item, idea.id);
@@ -1165,27 +990,3 @@ document.addEventListener('visibilitychange', () => {
         ]).catch(console.error);
     }
 });
-
-
-// Periodic refresh for category palette (not real-time critical)
-setInterval(() => {
-    updateCategoryList().catch(console.error);
-    refreshCategoryPalette({ force: true }).catch(console.error);
-}, 30000);
-
-// --- Theme Toggle ---
-(function() {
-    const THEME_KEY = 'bot_theme_v1';
-    const saved = localStorage.getItem(THEME_KEY) || 'dark';
-    document.documentElement.setAttribute('data-theme', saved);
-
-    const toggle = () => {
-        const current = document.documentElement.getAttribute('data-theme') || 'dark';
-        const next = current === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem(THEME_KEY, next);
-    };
-
-    document.getElementById('themeToggleSidebar')?.addEventListener('click', toggle);
-    document.getElementById('themeToggle')?.addEventListener('click', toggle);
-})();

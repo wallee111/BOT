@@ -20,6 +20,33 @@ describe('createIdeasStore', () => {
     expect(snap.data().userId).toBe('test-user');
   });
 
+  describe('updateText tags', () => {
+    const seedIdea = () => {
+      deps.firestore._seed('ideas', 'a', { text: 'old #one', tags: ['one'], userId: 'test-user' });
+      ideas._setCache([{ id: 'a', text: 'old #one', tags: ['one'], userId: 'test-user', categories: [], category: '', priority: '', createdAt: 1, archived: false, hidden: false, pinned: false }]);
+    };
+    const readDoc = async () => (await deps.firestore.getDoc(deps.firestore.doc(deps.firestore.collection('ideas'), 'a'))).data();
+
+    it('derives tags from the new text when no tags are given', async () => {
+      seedIdea();
+      await ideas.updateText('a', 'new #two #Three');
+      expect((await readDoc()).tags).toEqual(['two', 'three']);
+      expect(ideas.getCached().find(i => i.id === 'a').tags).toEqual(['two', 'three']);
+    });
+
+    it('writes an empty tag list when the new text has no hashtags', async () => {
+      seedIdea();
+      await ideas.updateText('a', 'no tags now');
+      expect((await readDoc()).tags).toEqual([]);
+    });
+
+    it('keeps explicit tags when the caller gives them', async () => {
+      seedIdea();
+      await ideas.updateText('a', 'text #x', ['custom']);
+      expect((await readDoc()).tags).toEqual(['custom']);
+    });
+  });
+
   it('save returns true', async () => {
     const result = await ideas.save({ id: 'i1', text: 'hello' });
     expect(result).toBe(true);

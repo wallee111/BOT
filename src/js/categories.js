@@ -1,10 +1,10 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
-import { isDemo } from '../lib/demo/demo-mode.js';
+import { initAppShell } from '../lib/app-shell.js';
 const { ideas, categories } = getActiveStorage();
 import { getReadableTextColor, HEX_COLOR_PATTERN, escapeHtml } from '../lib/utils.js';
-import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
+import { countIdeasByCategory } from '../lib/category-stats.js';
 
 const categoryList = document.getElementById('categoryList');
 const statusEl = document.getElementById('categoryStatus');
@@ -783,28 +783,13 @@ async function loadData(options = {}) {
         const activeIdeas = allIdeas.filter(i => !i.archived);
         const archivedIdeas = allIdeas.filter(i => i.archived);
 
-        const activeCategoryStats = {};
-        const archivedCategoryStats = {};
-        let uncategorizedActive = 0;
-        let uncategorizedArchived = 0;
-
-        activeIdeas.forEach(idea => {
-            const category = (idea.category || '').trim();
-            if (category) {
-                activeCategoryStats[category] = (activeCategoryStats[category] || 0) + 1;
-            } else {
-                uncategorizedActive++;
-            }
-        });
-
-        archivedIdeas.forEach(idea => {
-            const category = (idea.category || '').trim();
-            if (category) {
-                archivedCategoryStats[category] = (archivedCategoryStats[category] || 0) + 1;
-            } else {
-                uncategorizedArchived++;
-            }
-        });
+        // Count every category of an idea, not only the first one.
+        const {
+            active: activeCategoryStats,
+            archived: archivedCategoryStats,
+            uncategorizedActive,
+            uncategorizedArchived,
+        } = countIdeasByCategory(allIdeas);
 
         // Get category palette (colors)
         paletteCache = await categories.getPalette({ force: options.force });
@@ -942,22 +927,8 @@ window.addEventListener('resize', () => {
 
 // Initialize the page
 document.addEventListener('DOMContentLoaded', async () => {
-    if (!isDemo()) {
-        try {
-            const user = await ensureAuthSession({ requireAuth: true });
-            if (!user) {
-                window.location.href = 'signin.html';
-                return;
-            }
-        } catch (error) {
-            console.error('[categories] Auth required but failed:', error);
-            window.location.href = 'signin.html';
-            return;
-        }
-    } else {
-        const { injectDemoBanner } = await import('../lib/demo/demo-mode.js');
-        injectDemoBanner();
-    }
+    const { user, demo } = await initAppShell({ page: 'categories' });
+    if (!demo && !user) return;
     await loadData();
 
     const unsubIdeas = ideas.subscribe((_ideas) => {
@@ -970,20 +941,3 @@ document.addEventListener('DOMContentLoaded', async () => {
 window.addEventListener('storage', () => {
     loadData({ force: true });
 });
-
-// --- Theme Toggle ---
-(function() {
-    const THEME_KEY = 'bot_theme_v1';
-    const saved = localStorage.getItem(THEME_KEY) || 'dark';
-    document.documentElement.setAttribute('data-theme', saved);
-
-    const toggle = () => {
-        const current = document.documentElement.getAttribute('data-theme') || 'dark';
-        const next = current === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
-        localStorage.setItem(THEME_KEY, next);
-    };
-
-    document.getElementById('themeToggleSidebar')?.addEventListener('click', toggle);
-    document.getElementById('themeToggle')?.addEventListener('click', toggle);
-})();

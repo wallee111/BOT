@@ -9,7 +9,8 @@
  * - Snap-to-grid on drop
  */
 
-import { getCategoryAppearance, escapeHtml, normalizeCategories, formatTime, extractTags, highlightTags } from '../lib/utils.js';
+import { getCategoryAppearance, escapeHtml, extractTags, formatTextContent } from '../lib/utils.js';
+import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } from '../lib/idea-bubble.js';
 import { getActiveStorage } from '../lib/storage/active-storage.js';
 const { ideas } = getActiveStorage();
 import { initSwipeGestures, cleanupSwipeGestures } from './idea-bubble.js';
@@ -24,15 +25,6 @@ const DEFAULT_BODY_HEIGHT = 400;
 const MIN_BODY_HEIGHT = 120;
 const MAX_BODY_HEIGHT = 800;
 
-const PRIORITY_BADGES = {
-    'urgent': '🔴',
-    'high': '🟠',
-    'medium': '🟡',
-    'low': '⚪',
-    '': '⚫',
-};
-
-const PRIORITY_CYCLE = ['', 'urgent', 'high', 'medium', 'low'];
 
 export function createCardManager(surfaceEl, engine, options = {}) {
     const dragStates = new WeakMap();
@@ -201,6 +193,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
             const row = document.createElement('div');
             row.className = 'idea-row';
             row.dataset.id = idea.id;
+            row.dataset.text = idea.text || '';
 
             // Swipe action buttons (revealed on left swipe)
             const actions = document.createElement('div');
@@ -235,7 +228,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
         // Init swipe gestures on the ideas container
         initSwipeGestures(container, {
             onEdit: (row, ideaId) => {
-                openInlineEditor(row, ideaId);
+                editIdea(row, ideaId);
             },
             onDelete: async (row, ideaId) => {
                 if (!ideaId) return;
@@ -384,75 +377,8 @@ export function createCardManager(surfaceEl, engine, options = {}) {
         });
     }
 
-    const PIN_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l3.5 3.5h-2v6l2.5 2.5v1.5l-4-2.3-4 2.3v-1.5L10.5 13V7H8.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"></path></svg>`;
-    const THREAD_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-4.5L12 21l-2.5-3.5H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8.5 9.5h7M8.5 13h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>`;
-
     function buildIdeaBubble(idea, palette) {
-        const el = document.createElement('div');
-        el.className = 'idea-bubble';
-        if (idea.pinned) el.classList.add('is-pinned');
-        if (idea.priority) el.classList.add(`priority-${idea.priority}`);
-
-        const createdAt = Number(idea.createdAt) || 0;
-        const olderThanDay = (Date.now() - createdAt) > 24 * 60 * 60 * 1000;
-        const timeMarkup = olderThanDay
-            ? `${new Date(createdAt).toLocaleDateString([], { month: '2-digit', day: '2-digit' })} ${formatTime(createdAt)}`
-            : formatTime(createdAt);
-
-        const currentPriority = idea.priority || '';
-        const priorityEmoji = PRIORITY_BADGES[currentPriority] || '⚫';
-        const priorityTitle = currentPriority
-            ? `${currentPriority.charAt(0).toUpperCase() + currentPriority.slice(1)} priority - click to change`
-            : 'No priority - click to set';
-
-        el.innerHTML = `
-            <div class="idea-body">
-                <div class="idea-header">
-                    <div class="category-chip-group" data-idea-id="${idea.id}">
-                        <div class="category-chip-list"></div>
-                    </div>
-                    <div class="idea-meta">
-                        <button type="button" class="priority-dot" data-id="${idea.id}" data-priority="${currentPriority}" title="${priorityTitle}" aria-label="${priorityTitle}">${priorityEmoji}</button>
-                        <div class="idea-time">${timeMarkup}</div>
-                    </div>
-                </div>
-                <p class="idea-text">${highlightTags(idea.text)}</p>
-                <div class="idea-footer">
-                    <div class="idea-actions">
-                        <button type="button" class="idea-pin${idea.pinned ? ' is-active' : ''}" data-id="${idea.id}" data-pinned="${!!idea.pinned}" aria-pressed="${!!idea.pinned}" aria-label="${idea.pinned ? 'Unpin idea' : 'Pin idea'}">${PIN_ICON}</button>
-                        <button type="button" class="idea-thread" data-thread-id="${idea.id}" aria-label="Comments">${THREAD_ICON}</button>
-                    </div>
-                </div>
-            </div>
-        `;
-
-        // Render category chips
-        const chipList = el.querySelector('.category-chip-list');
-        const categories = Array.isArray(idea.categories)
-            ? idea.categories.filter(Boolean)
-            : (idea.category ? [idea.category] : []);
-        const normalized = normalizeCategories(categories);
-
-        if (!normalized.length) {
-            const chip = document.createElement('span');
-            chip.className = 'category-chip uncategorized';
-            chip.textContent = 'Uncategorized';
-            chipList.appendChild(chip);
-        } else {
-            normalized.forEach(cat => {
-                const appearance = getCategoryAppearance(cat, palette);
-                const chip = document.createElement('span');
-                chip.className = ['category-chip', appearance.classes].filter(Boolean).join(' ');
-                if (appearance.style) {
-                    appearance.style.split(';').forEach(rule => {
-                        const [p, v] = rule.split(':');
-                        if (p && v) chip.style.setProperty(p.trim(), v.trim());
-                    });
-                }
-                chip.textContent = cat;
-                chipList.appendChild(chip);
-            });
-        }
+        const el = renderIdeaBubble(idea, { palette, variant: 'canvas' });
 
         // Priority dot cycling
         const priorityDot = el.querySelector('.priority-dot');
@@ -513,67 +439,24 @@ export function createCardManager(surfaceEl, engine, options = {}) {
 
     // ── Inline Editor ───────────────────────────────────────────
 
-    function openInlineEditor(row, ideaId) {
+    function editIdea(row, ideaId) {
         const bubble = row.querySelector('.idea-bubble');
-        if (!bubble || bubble.querySelector('.inline-edit')) return;
-
-        const textEl = bubble.querySelector('.idea-text');
-        if (!textEl) return;
-
-        const originalText = textEl.textContent;
-        const editor = document.createElement('div');
-        editor.className = 'inline-edit';
-        editor.innerHTML = `
-            <textarea class="inline-edit__input" rows="3" aria-label="Edit idea text">${escapeHtml(originalText)}</textarea>
-            <div class="inline-edit__actions">
-                <button type="button" class="inline-edit__save" data-save-idea="${ideaId}">Save</button>
-                <button type="button" class="inline-edit__cancel" data-cancel-edit>Cancel</button>
-            </div>
-        `;
-
-        textEl.hidden = true;
-        textEl.after(editor);
-
-        const textarea = editor.querySelector('textarea');
-        textarea.focus();
-        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
-
-        editor.querySelector('[data-save-idea]').addEventListener('click', async () => {
-            const newText = textarea.value.trim();
-            if (!newText || newText === originalText) {
-                closeInlineEditor(row);
-                return;
-            }
-            try {
-                const tags = extractTags(newText);
-                await ideas.updateText(ideaId, newText, tags);
-                textEl.innerHTML = highlightTags(newText);
-                showToast('Saved', { timeout: 1500 });
-            } catch (err) {
-                console.error('Failed to update idea:', err);
-                showToast('Failed to save', { tone: 'error' });
-            }
-            closeInlineEditor(row);
-        });
-
-        editor.querySelector('[data-cancel-edit]').addEventListener('click', () => {
-            closeInlineEditor(row);
-        });
-
-        textarea.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeInlineEditor(row);
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                editor.querySelector('[data-save-idea]').click();
-            }
-        });
-    }
-
-    function closeInlineEditor(row) {
-        const bubble = row.querySelector('.idea-bubble');
-        const editor = bubble?.querySelector('.inline-edit');
         const textEl = bubble?.querySelector('.idea-text');
-        if (editor) editor.remove();
-        if (textEl) textEl.hidden = false;
+        openInlineEditor(bubble, {
+            text: row.dataset.text ?? textEl?.textContent ?? '',
+            onSave: async (newText) => {
+                try {
+                    await ideas.updateText(ideaId, newText);
+                } catch (err) {
+                    console.error('Failed to update idea:', err);
+                    showToast('Failed to save', { tone: 'error' });
+                    throw err;
+                }
+                row.dataset.text = newText;
+                if (textEl) textEl.innerHTML = formatTextContent(newText);
+                showToast('Saved', { timeout: 1500 });
+            },
+        });
     }
 
     function cleanupCardSwipe(cardEl) {
