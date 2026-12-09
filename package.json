@@ -11,9 +11,11 @@
     "cap:open": "cap open ios",
     "cap:run": "npm run build && cap sync ios && cap open ios",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:rules": "PATH=/opt/homebrew/opt/openjdk/bin:$PATH firebase emulators:exec --only firestore --project demo-bot 'npx vitest run --config vitest.rules.config.js'"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "autoprefixer": "^10.4.24",
     "firebase-admin": "^12.5.0",
     "glob": "^13.0.0",

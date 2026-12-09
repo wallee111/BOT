@@ -89,7 +89,7 @@ npm run cap:sync         # Build web assets and sync to ios/
 11. ✅ Old root notes are in `docs/archive/` (Task 11).
 12. ✅ `react-app/`, `BucketofThoughts/`, `Front-end-dev/`, `run-bot-agent.sh` are on the local `experimental` branch (Task 12).
 13. ✅ Firebase web config comes from `.env.production` / `.env.development`; `npm run dev` uses BOT-Dev (Task 13, §4.9).
-14. ⏸ Skipped: Firestore rules unit tests (Task 14). This machine has no Java runtime, which the Firestore emulator needs.
+14. ✅ Firestore rules unit tests across all collections in the emulator (Phase 3 Task 0.3 / carryover Task 14).
 15. ✅ Cloud Functions schema parity (`priority: ''`, primary `category`, hashtag extraction, user-scoped `categorySettings` doc IDs) and Hosting `/api/**` rewrite (Phase 3 Task 0.4 / carryover Task 15, §4.10).
 
 ## 5. Changelog
@@ -140,3 +140,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — fix(categories): trust remote palette deletes, keep visibility on rename, and rename canvas cards — audit ref: Post-Phase-2 audit residual #1 & #2
 - 2026-12-08 — perf(storage): split demo and prod storage dynamically and avoid import-time Firestore boot — audit ref: Post-Phase-2 audit residual #3
 - 2026-12-08 — fix(api): align Cloud Functions idea/category schema with web app and add /api/** rewrite — audit ref: Medium §4.10 (Phase 2 Task 15 carryover)
+- 2026-12-08 — test(rules): cover every collection's Firestore security rules in the emulator — audit ref: Roadmap P2.4 (Phase 2 Task 14 carryover)
