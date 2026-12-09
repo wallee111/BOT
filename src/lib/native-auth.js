@@ -17,9 +17,17 @@ export function isNativePlatform() {
   }
 }
 
+// Capacitor's plugin object is a Proxy that answers every property, even
+// `then`. An async function that returns it makes the caller's promise wait
+// on that fake `then`, which never resolves, so sign-in hangs forever.
+// Return a plain object with only the methods this bridge uses.
 async function defaultLoadNativePlugin() {
-  const mod = await import('@capacitor-firebase/authentication');
-  return mod.FirebaseAuthentication;
+  const { FirebaseAuthentication: plugin } = await import('@capacitor-firebase/authentication');
+  return {
+    signInWithGoogle: (options) => plugin.signInWithGoogle(options),
+    signInWithApple: (options) => plugin.signInWithApple(options),
+    signOut: () => plugin.signOut(),
+  };
 }
 
 function defaultMakeGoogleWebProvider() {
