@@ -82,10 +82,12 @@ export function renderIdeaBubble(idea, { palette = {}, variant, hiddenView = fal
     el.className = 'idea-bubble';
     el.dataset.ideaId = idea.id;
     if (idea.pinned) el.classList.add('is-pinned');
-    if (idea.priority) el.classList.add(`priority-${idea.priority}`);
+    // Ideas can arrive from the API with any priority value; accept only the
+    // known ones, because the value goes into a class and HTML attributes.
+    const priority = PRIORITY_CYCLE.includes(idea.priority) ? idea.priority : '';
+    if (priority) el.classList.add(`priority-${priority}`);
 
     const id = escapeHtml(String(idea.id));
-    const priority = idea.priority || '';
     const title = priorityTitle(priority);
     const pinned = Boolean(idea.pinned);
     const editable = variant !== 'canvas';

@@ -47,6 +47,16 @@ describe('renderIdeaBubble', () => {
     expect(review.querySelector('.idea-text-preview')).not.toBeNull();
   });
 
+  it('renders an unknown priority as no priority, without injecting attributes or throwing', () => {
+    for (const priority of ['x" onmouseover="alert(1)', 'high low', 42, { a: 1 }]) {
+      const el = renderIdeaBubble(idea({ priority }), { palette, variant: 'feed' });
+      const dot = el.querySelector('.priority-dot');
+      expect(dot.hasAttribute('onmouseover')).toBe(false);
+      expect(dot.dataset.priority).toBe('');
+      expect([...el.classList].some(c => c.startsWith('priority-'))).toBe(false);
+    }
+  });
+
   it('labels the hide button Unhide in the hidden view', () => {
     const el = renderIdeaBubble(idea(), { palette, variant: 'feed', hiddenView: true });
     expect(el.querySelector('.idea-hide').dataset.action).toBe('unhide');
