@@ -51,6 +51,10 @@ function createFirestoreAdapter(db) {
   };
 }
 
+export function getFirestoreAdapter() {
+  return createFirestoreAdapter(getDb());
+}
+
 export function getProdStorage() {
   if (_storage) return _storage;
   const db = getDb();

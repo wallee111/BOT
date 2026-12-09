@@ -5,11 +5,14 @@ import { getCurrentUserProfile, signOutUser } from '../lib/auth.js';
 import { initAppShell, onDomReady } from '../lib/app-shell.js';
 import { initThemeToggle, THEME_CHANGE_EVENT } from '../lib/theme.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
+import { showPromptDialog } from '../lib/prompt-dialog.js';
+import { showToast } from '../lib/toast.js';
 import { signOutAndClear } from '../lib/sign-out.js';
 import { resetLocalPersistence, waitForPendingWritesWithin } from '../lib/storage/persistence.js';
 
 const userEmailDisplay = document.getElementById('userEmailDisplay');
 const signOutBtn = document.getElementById('signOutBtn');
+const deleteAccountBtn = document.getElementById('deleteAccountBtn');
 
 /**
  * Load and display the user's email
@@ -47,6 +50,47 @@ if (signOutBtn) {
       });
     } finally {
       window.location.href = 'signin.html';
+    }
+  });
+}
+
+if (deleteAccountBtn) {
+  deleteAccountBtn.addEventListener('click', async () => {
+    const typed = await showPromptDialog(
+      'Permanently delete your account and all ideas, notes, categories, and canvas boards? Type DELETE to confirm.',
+      {
+        placeholder: 'Type DELETE to confirm',
+        confirmLabel: 'Delete Permanently',
+      }
+    );
+    if (typed === null) return;
+    if (typed.trim().toUpperCase() !== 'DELETE') {
+      showToast('Account deletion cancelled — type DELETE to confirm.', { tone: 'info' });
+      return;
+    }
+
+    deleteAccountBtn.disabled = true;
+    if (signOutBtn) signOutBtn.disabled = true;
+    deleteAccountBtn.textContent = 'Deleting account…';
+
+    try {
+      const { deleteAccountAndData } = await import('../lib/account-deletion.js');
+      await deleteAccountAndData();
+      window.location.replace('signin.html');
+    } catch (error) {
+      console.error('[account] Account deletion failed:', error);
+      const cancelled =
+        error?.code === 'auth/popup-closed-by-user' ||
+        String(error?.message || '').toLowerCase().includes('cancel');
+      showToast(
+        cancelled
+          ? 'Re-authentication cancelled. Your account was not deleted.'
+          : 'Could not complete account deletion. Please sign in again and retry.',
+        { tone: 'error' }
+      );
+      deleteAccountBtn.disabled = false;
+      if (signOutBtn) signOutBtn.disabled = false;
+      deleteAccountBtn.textContent = 'Delete Account & Data';
     }
   });
 }
