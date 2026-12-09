@@ -148,3 +148,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — feat(canvas): pin rich notes onto the spatial canvas and click through to edit — audit ref: Roadmap P3.1
 - 2026-12-08 — feat(search): add fuzzy workspace search and XSS-safe match highlighter for command palette — audit ref: Roadmap P3.2
 - 2026-12-08 — feat(shell): mount global Cmd/Ctrl+K command palette and mobile search trigger across all pages — audit ref: Roadmap P3.2
+- 2026-12-08 — fix(canvas): pan on two-finger trackpad scroll and zoom smoothly on trackpad pinch or Ctrl/Cmd+wheel — audit ref: Roadmap P3.4
