@@ -130,9 +130,10 @@ export function renderIdeaBubble(idea, { palette = {}, variant, hiddenView = fal
  * - The buttons stay disabled while onSave runs; if it rejects they are
  *   enabled again and the editor stays open.
  * - Escape cancels; Cmd/Ctrl + Enter saves.
+ * - onClose runs once on every close path; onCancel only on cancel.
  * @returns {{ close(): void } | null} null when an editor is already open
  */
-export function openInlineEditor(bubble, { text, onSave, onCancel }) {
+export function openInlineEditor(bubble, { text, onSave, onCancel, onClose }) {
     if (!bubble || bubble.querySelector('.inline-edit')) return null;
     const textEl = bubble.querySelector('.idea-text');
     if (!textEl) return null;
@@ -156,9 +157,15 @@ export function openInlineEditor(bubble, { text, onSave, onCancel }) {
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
 
     let saving = false;
+    // onClose runs on every close path (saved, unchanged, cancelled), so a
+    // page can undo its own "editing" state in one place.
+    let closed = false;
     const close = () => {
+        if (closed) return;
+        closed = true;
         editor.remove();
         textEl.hidden = false;
+        onClose?.();
     };
     const setBusy = (busy) => {
         saving = busy;

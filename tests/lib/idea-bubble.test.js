@@ -126,6 +126,27 @@ describe('openInlineEditor', () => {
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith('via keyboard'));
   });
 
+  it('calls onClose once on every close path, and not when a save fails', async () => {
+    const paths = {
+      unchanged: () => save().click(),
+      saved: () => { input().value = 'new'; save().click(); },
+      cancelled: () => input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    };
+    for (const [name, act] of Object.entries(paths)) {
+      const onClose = vi.fn();
+      openInlineEditor(bubble, { text: 'hello', onSave: vi.fn(async () => {}), onClose });
+      act();
+      await vi.waitFor(() => expect(bubble.querySelector('.inline-edit'), name).toBeNull());
+      expect(onClose, name).toHaveBeenCalledTimes(1);
+    }
+    const onClose = vi.fn();
+    openInlineEditor(bubble, { text: 'hello', onSave: vi.fn(async () => { throw new Error('x'); }), onClose });
+    input().value = 'new';
+    save().click();
+    await vi.waitFor(() => expect(save().disabled).toBe(false));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('returns null and opens no second editor when one is open', () => {
     expect(openInlineEditor(bubble, { text: 'a', onSave: vi.fn() })).not.toBeNull();
     expect(openInlineEditor(bubble, { text: 'a', onSave: vi.fn() })).toBeNull();

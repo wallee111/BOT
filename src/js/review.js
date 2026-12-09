@@ -498,11 +498,10 @@ function editIdea(item) {
                 idea.id === ideaId ? { ...idea, text: newValue, tags: extractTags(newValue) } : idea
             );
             item.dataset.text = newValue;
-            item.classList.remove('is-editing');
             closeSwipeItem(item);
             render();
         },
-        onCancel: () => item.classList.remove('is-editing'),
+        onClose: () => item.classList.remove('is-editing'),
     });
     if (editor) item.classList.add('is-editing');
 }
