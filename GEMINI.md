@@ -136,3 +136,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — chore: move the subprojects to the experimental branch — audit ref: Roadmap P2.3 (Will's choice)
 - 2026-12-08 — feat(config): read the Firebase config from .env files; dev uses BOT-Dev — audit ref: Roadmap P2.4 (Will's choice)
 - 2026-12-08 — Phase 2 complete except Tasks 14 (needs Java) and 15 (waits for PR #6) — 190 Vitest tests, 8 Jest tests, build OK. **Pending (Will):** signed-in browser checks; BOT-Dev Google sign-in from localhost.
+- 2026-12-08 — fix: Phase 2 final review — canvas adopts a legacy unstamped layout once; Review clears is-editing on every editor close and no longer reads all ideas twice at start-up; idea bubble accepts only known priorities — 196 Vitest tests, 8 Jest tests, build OK — audit ref: Phase 2 final review C1, I2–I4
