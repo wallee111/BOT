@@ -47,6 +47,16 @@ describe('renderIdeaBubble', () => {
     expect(review.querySelector('.idea-text-preview')).not.toBeNull();
   });
 
+  it('renders an unknown priority as no priority, without injecting attributes or throwing', () => {
+    for (const priority of ['x" onmouseover="alert(1)', 'high low', 42, { a: 1 }]) {
+      const el = renderIdeaBubble(idea({ priority }), { palette, variant: 'feed' });
+      const dot = el.querySelector('.priority-dot');
+      expect(dot.hasAttribute('onmouseover')).toBe(false);
+      expect(dot.dataset.priority).toBe('');
+      expect([...el.classList].some(c => c.startsWith('priority-'))).toBe(false);
+    }
+  });
+
   it('labels the hide button Unhide in the hidden view', () => {
     const el = renderIdeaBubble(idea(), { palette, variant: 'feed', hiddenView: true });
     expect(el.querySelector('.idea-hide').dataset.action).toBe('unhide');
@@ -139,6 +149,27 @@ describe('openInlineEditor', () => {
     input().value = 'via keyboard';
     input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledWith('via keyboard'));
+  });
+
+  it('calls onClose once on every close path, and not when a save fails', async () => {
+    const paths = {
+      unchanged: () => save().click(),
+      saved: () => { input().value = 'new'; save().click(); },
+      cancelled: () => input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+    };
+    for (const [name, act] of Object.entries(paths)) {
+      const onClose = vi.fn();
+      openInlineEditor(bubble, { text: 'hello', onSave: vi.fn(async () => {}), onClose });
+      act();
+      await vi.waitFor(() => expect(bubble.querySelector('.inline-edit'), name).toBeNull());
+      expect(onClose, name).toHaveBeenCalledTimes(1);
+    }
+    const onClose = vi.fn();
+    openInlineEditor(bubble, { text: 'hello', onSave: vi.fn(async () => { throw new Error('x'); }), onClose });
+    input().value = 'new';
+    save().click();
+    await vi.waitFor(() => expect(save().disabled).toBe(false));
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('returns null and opens no second editor when one is open', () => {

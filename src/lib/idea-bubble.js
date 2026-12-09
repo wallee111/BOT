@@ -83,10 +83,12 @@ export function renderIdeaBubble(idea, { palette = {}, variant, hiddenView = fal
     el.className = 'idea-bubble';
     el.dataset.ideaId = idea.id;
     if (idea.pinned) el.classList.add('is-pinned');
-    if (idea.priority) el.classList.add(`priority-${idea.priority}`);
+    // Ideas can arrive from the API with any priority value; accept only the
+    // known ones, because the value goes into a class and HTML attributes.
+    const priority = PRIORITY_CYCLE.includes(idea.priority) ? idea.priority : '';
+    if (priority) el.classList.add(`priority-${priority}`);
 
     const id = escapeHtml(String(idea.id));
-    const priority = idea.priority || '';
     const title = priorityTitle(priority);
     const pinned = Boolean(idea.pinned);
     const promotedNoteId = typeof idea.promotedToNoteId === 'string' ? idea.promotedToNoteId.trim() : '';
@@ -136,9 +138,10 @@ export function renderIdeaBubble(idea, { palette = {}, variant, hiddenView = fal
  * - The buttons stay disabled while onSave runs; if it rejects they are
  *   enabled again and the editor stays open.
  * - Escape cancels; Cmd/Ctrl + Enter saves.
+ * - onClose runs once on every close path; onCancel only on cancel.
  * @returns {{ close(): void } | null} null when an editor is already open
  */
-export function openInlineEditor(bubble, { text, onSave, onCancel }) {
+export function openInlineEditor(bubble, { text, onSave, onCancel, onClose }) {
     if (!bubble || bubble.querySelector('.inline-edit')) return null;
     const textEl = bubble.querySelector('.idea-text');
     if (!textEl) return null;
@@ -162,9 +165,15 @@ export function openInlineEditor(bubble, { text, onSave, onCancel }) {
     textarea.setSelectionRange(textarea.value.length, textarea.value.length);
 
     let saving = false;
+    // onClose runs on every close path (saved, unchanged, cancelled), so a
+    // page can undo its own "editing" state in one place.
+    let closed = false;
     const close = () => {
+        if (closed) return;
+        closed = true;
         editor.remove();
         textEl.hidden = false;
+        onClose?.();
     };
     const setBusy = (busy) => {
         saving = busy;

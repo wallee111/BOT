@@ -145,6 +145,7 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — chore: move the subprojects to the experimental branch — audit ref: Roadmap P2.3 (Will's choice)
 - 2026-12-08 — feat(config): read the Firebase config from .env files; dev uses BOT-Dev — audit ref: Roadmap P2.4 (Will's choice)
 - 2026-12-08 — Phase 2 complete except Tasks 14 (needs Java) and 15 (waits for PR #6) — 190 Vitest tests, 8 Jest tests, build OK. **Pending (Will):** signed-in browser checks; BOT-Dev Google sign-in from localhost.
+- 2026-12-08 — fix: Phase 2 final review — canvas adopts a legacy unstamped layout once; Review clears is-editing on every editor close and no longer reads all ideas twice at start-up; idea bubble accepts only known priorities — 196 Vitest tests, 8 Jest tests, build OK — audit ref: Phase 2 final review C1, I2–I4
 - 2026-12-08 — docs(plans): add approved Phase 3 design spec and implementation plan — audit ref: Phase 3 Roadmap
 - 2026-12-08 — fix(categories): trust remote palette deletes, keep visibility on rename, and rename canvas cards — audit ref: Post-Phase-2 audit residual #1 & #2
 - 2026-12-08 — perf(storage): split demo and prod storage dynamically and avoid import-time Firestore boot — audit ref: Post-Phase-2 audit residual #3
@@ -165,3 +166,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — feat(ios): add Capacitor haptics feedback for swipe-to-archive, pin toggles, and canvas grid snap — audit ref: Medium §4.11, Roadmap P3.3
 - 2026-12-08 — chore(ios): configure Capacitor 8 SPM plugins, Info.plist URL schemes, Apple Sign-In entitlement, and PrivacyInfo.xcprivacy — audit ref: Medium §4.11, Roadmap P3.3
 - 2026-12-09 — docs: record Phase 3 completion and iOS App Store release checklist — 247 Vitest tests (37 files), 13 Cloud Functions Jest tests (4 files), 7 Firestore emulator rules suites, `plutil -lint` OK, build & bundle split OK. **Pending (Will):** `./deploy-backend.sh BOT-Dev` / `prod` for updated `firestore.rules`; Apple Developer Portal + Firebase Console Apple Sign-In & `GoogleService-Info.plist` setup before Xcode Archive.
+- 2026-12-09 — fix(ios): Debug builds sign with a free Apple team (no Sign in with Apple entitlement); native sign-in no longer hangs on the Capacitor plugin proxy; iOS app registered in prod Firebase with GoogleService-Info.plist and the Google Sign-In URL scheme — Google sign-in checked on a real iPhone by Will

@@ -502,11 +502,10 @@ function editIdea(item) {
                 idea.id === ideaId ? { ...idea, text: newValue, tags: extractTags(newValue) } : idea
             );
             item.dataset.text = newValue;
-            item.classList.remove('is-editing');
             closeSwipeItem(item);
             render();
         },
-        onCancel: () => item.classList.remove('is-editing'),
+        onClose: () => item.classList.remove('is-editing'),
     });
     if (editor) item.classList.add('is-editing');
 }
@@ -820,14 +819,15 @@ onDomReady(async () => {
             pendingDeepLink.query = null;
         }
 
-        // Load initial data. Ideas come from the live listener below, which
-        // sends the cached ideas at once and then every Firestore change.
-        await Promise.all([
-            updateCategoryList(),
-            refreshCategoryPalette()
-        ]);
+        // Load initial data. Ideas and the category list come from the live
+        // listener below, which sends the cached ideas at once and then
+        // every Firestore change, so start-up does not read all ideas again.
+        await refreshCategoryPalette();
 
         if (pendingDeepLink.category) {
+            // A category deep link needs the category options now, so only
+            // this case reads the category list at start-up.
+            await updateCategoryList();
             const targetLower = pendingDeepLink.category.toLowerCase();
             const matchedOption = Array.from(cat?.options || []).find(
                 (opt) => opt.value.toLowerCase() === targetLower
