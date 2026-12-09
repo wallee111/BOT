@@ -127,4 +127,20 @@ describe('demo storage persistence', () => {
     const refreshed = demo.ideas.getCached().find((i) => i.id === idea.id);
     expect(refreshed.promotedToNoteId).toBe(savedNote.id);
   });
+
+  it('seeds a pinned note in demo canvas layout and supports canvas.pinNote / canvas.unpinNote', async () => {
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const demo = getDemoStorage();
+    const initial = await demo.canvas.load();
+    expect(Array.isArray(initial.noteCards)).toBe(true);
+    expect(initial.noteCards.length).toBeGreaterThanOrEqual(1);
+
+    const pinned = await demo.canvas.pinNote('demo-note-2');
+    expect(pinned.added).toBe(true);
+    const dup = await demo.canvas.pinNote('demo-note-2');
+    expect(dup.added).toBe(false);
+
+    expect(await demo.canvas.unpinNote('demo-note-2')).toBe(true);
+    expect((await demo.canvas.load()).noteCards.some((n) => n.noteId === 'demo-note-2')).toBe(false);
+  });
 });

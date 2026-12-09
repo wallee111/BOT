@@ -219,11 +219,12 @@ describe('Firestore security rules', () => {
           userId: 'alice',
           cards: [{ category: 'Work', x: 0, y: 0 }],
           headers: [{ id: 'h-1', text: 'Board', x: 0, y: -40 }],
+          noteCards: [{ noteId: 'n-1', x: 360, y: 0 }],
           transform: { x: 0, y: 0, scale: 1 },
         })
       );
       await assertSucceeds(getDoc(aliceLayout));
-      await assertSucceeds(updateDoc(aliceLayout, { cards: [] }));
+      await assertSucceeds(updateDoc(aliceLayout, { cards: [], noteCards: [{ noteId: 'n-2', x: 40, y: 80 }] }));
 
       await assertFails(getDoc(doc(bobDb, 'canvasLayouts', 'alice')));
       await assertFails(
@@ -238,6 +239,12 @@ describe('Firestore security rules', () => {
           headers: Array.from({ length: 101 }, (_, i) => ({ id: `h-${i}` })),
         })
       );
+      await assertFails(
+        updateDoc(aliceLayout, {
+          noteCards: Array.from({ length: 501 }, (_, i) => ({ noteId: `n-${i}` })),
+        })
+      );
+      await assertFails(updateDoc(aliceLayout, { userId: 'bob' }));
     });
   });
 

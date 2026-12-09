@@ -112,13 +112,16 @@ service cloud.firestore {
         && userId == request.auth.uid
         && request.resource.data.userId == request.auth.uid
         && validArrayLength(request.resource.data.get('cards', []), 1000)
-        && validArrayLength(request.resource.data.get('headers', []), 100);
+        && validArrayLength(request.resource.data.get('headers', []), 100)
+        && validArrayLength(request.resource.data.get('noteCards', []), 500);
       allow read: if isSignedIn() && userId == request.auth.uid;
       allow delete: if isSignedIn() && userId == request.auth.uid;
       allow update: if isSignedIn()
         && userId == request.auth.uid
+        && (!request.resource.data.keys().hasAny(['userId']) || request.resource.data.userId == request.auth.uid)
         && validArrayLength(request.resource.data.get('cards', []), 1000)
-        && validArrayLength(request.resource.data.get('headers', []), 100);
+        && validArrayLength(request.resource.data.get('headers', []), 100)
+        && validArrayLength(request.resource.data.get('noteCards', []), 500);
     }
 
     match /notes/{noteId} {

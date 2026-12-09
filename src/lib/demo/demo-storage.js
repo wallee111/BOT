@@ -9,6 +9,7 @@ import {
 } from './seed-data.js';
 import { DEMO_STATE_PREFIX } from './demo-mode.js';
 import { extractTags } from '../utils.js';
+import { normalizeCanvasLayout } from '../storage/domains/canvas.js';
 
 let instance = null;
 
@@ -237,7 +238,9 @@ function createDemoCategories() {
 }
 
 function createDemoCanvas() {
-  let layout = JSON.parse(JSON.stringify(loadDemoState('canvas', SEED_CANVAS_LAYOUT, isLayout)));
+  let layout = normalizeCanvasLayout(
+    JSON.parse(JSON.stringify(loadDemoState('canvas', SEED_CANVAS_LAYOUT, isLayout)))
+  );
   const listeners = new Set();
 
   function notify() {
@@ -255,7 +258,7 @@ function createDemoCanvas() {
   }
 
   function save(newLayout) {
-    layout = JSON.parse(JSON.stringify(newLayout));
+    layout = normalizeCanvasLayout(JSON.parse(JSON.stringify(newLayout)));
     saveDemoState('canvas', layout);
     return Promise.resolve();
   }
@@ -281,7 +284,38 @@ function createDemoCanvas() {
     return true;
   }
 
-  return { load, save, subscribe, renameCategoryCard };
+  async function pinNote(noteId, coords = {}) {
+    const cleanId = typeof noteId === 'string' ? noteId.trim() : '';
+    if (!cleanId) throw new Error('noteId is required');
+    const existing = layout.noteCards.find((n) => n.noteId === cleanId);
+    if (existing) return { added: false, card: { ...existing } };
+
+    const zoom = layout.viewport?.zoom || 1;
+    const snap20 = (v) => Math.round((Number(v) || 0) / 20) * 20;
+    const baseX = (-Number(layout.viewport?.panX || 0)) / zoom + 160 + (layout.noteCards.length % 6) * 40;
+    const baseY = (-Number(layout.viewport?.panY || 0)) / zoom + 120 + (layout.noteCards.length % 6) * 40;
+    const card = {
+      noteId: cleanId,
+      x: snap20(coords.x !== undefined ? coords.x : baseX),
+      y: snap20(coords.y !== undefined ? coords.y : baseY),
+      width: Number(coords.width) || 0,
+      bodyHeight: Number(coords.bodyHeight) || 0,
+    };
+    await save({ ...layout, noteCards: [...layout.noteCards, card] });
+    notify();
+    return { added: true, card };
+  }
+
+  async function unpinNote(noteId) {
+    const cleanId = typeof noteId === 'string' ? noteId.trim() : '';
+    if (!cleanId) return false;
+    if (!layout.noteCards.some((n) => n.noteId === cleanId)) return false;
+    await save({ ...layout, noteCards: layout.noteCards.filter((n) => n.noteId !== cleanId) });
+    notify();
+    return true;
+  }
+
+  return { load, save, subscribe, renameCategoryCard, pinNote, unpinNote };
 }
 
 function createDemoComments() {
