@@ -329,6 +329,17 @@
     touch-action: none; /* Engine handles all pan/pinch via pointer events; browser default gestures suppressed */
 }
 
+.canvas-viewport:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: -2px;
+}
+
+.canvas-card:focus-visible,
+.canvas-header:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: 2px;
+}
+
 /* Desktop: default cursor is pointer (select mode), not grab */
 @media (pointer: fine) {
     .canvas-viewport {

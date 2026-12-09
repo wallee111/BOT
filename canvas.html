@@ -52,12 +52,13 @@
 
         <div class="main-content-wrap canvas-page">
             <!-- Canvas Viewport -->
-            <div class="canvas-viewport" id="canvasViewport"
-                 role="application" aria-label="Freeform canvas. Use Add List and Add Header buttons to add content.">
+            <div class="canvas-viewport" id="canvasViewport" tabindex="0"
+                 role="application" aria-label="Freeform canvas. Use Tab to focus cards, Arrow keys to move, Alt+Arrow keys to resize, and + or - to zoom.">
                 <div class="canvas-surface" id="canvasSurface">
                     <!-- Category cards and headers placed here dynamically -->
                 </div>
             </div>
+            <div id="canvasLiveAnnouncer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
             <!-- Zoom Controls — top-right overlay -->
             <div class="canvas-zoom-overlay" id="canvasToolbar" role="group" aria-label="Zoom controls">

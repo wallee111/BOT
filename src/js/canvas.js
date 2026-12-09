@@ -18,11 +18,13 @@ import { initComments, attachThread, openThread, closeThread } from './comments.
 import { createOverlayDragController } from './canvas-overlay-drag.js';
 import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
 import { attachPromoteAction } from '../lib/idea-promotion.js';
+import { createCanvasKeyboardController } from '../lib/canvas-keyboard.js';
 
 // ── DOM refs ────────────────────────────────────────────────────
 
 const viewportEl = document.getElementById('canvasViewport');
 const surfaceEl = document.getElementById('canvasSurface');
+const liveAnnouncerEl = document.getElementById('canvasLiveAnnouncer');
 const addCategoryBtn = document.getElementById('addCategoryBtn');
 const addNoteBtn = document.getElementById('addNoteBtn');
 const addHeaderBtn = document.getElementById('addHeaderBtn');
@@ -50,6 +52,7 @@ let cardManager = null;
 let headerManager = null;
 let noteCardManager = null;
 let selectionMgr = null;
+let keyboardCtrl = null;
 let saveTimer = null;
 let activeThreadIdeaId = null;
 let threadPanelTrigger = null;
@@ -173,6 +176,62 @@ onDomReady(async () => {
     cardManager.setSelectionManager(selectionMgr);
     headerManager.setSelectionManager(selectionMgr);
     noteCardManager.setSelectionManager(selectionMgr);
+
+    keyboardCtrl = createCanvasKeyboardController({
+        viewportEl,
+        surfaceEl,
+        announcerEl: liveAnnouncerEl,
+        engine,
+        selectionManager: selectionMgr,
+        onItemMoved: (el, x, y) => {
+            if (el.classList.contains('canvas-card')) {
+                updateLayoutCard(el.dataset.category, x, y);
+            } else if (el.classList.contains('canvas-header')) {
+                updateLayoutHeader(el.dataset.headerId, { x, y });
+            } else if (el.classList.contains('canvas-note-card')) {
+                updateLayoutNoteCard(el.dataset.noteId, { x, y });
+            }
+            debouncedSave();
+        },
+        onGroupMoved: (movedItems) => {
+            movedItems.forEach(({ el, x, y }) => {
+                if (el.classList.contains('canvas-card')) {
+                    updateLayoutCard(el.dataset.category, x, y);
+                } else if (el.classList.contains('canvas-header')) {
+                    updateLayoutHeader(el.dataset.headerId, { x, y });
+                } else if (el.classList.contains('canvas-note-card')) {
+                    updateLayoutNoteCard(el.dataset.noteId, { x, y });
+                }
+            });
+            debouncedSave();
+        },
+        onItemResized: (el, width, bodyHeight) => {
+            if (el.classList.contains('canvas-card')) {
+                updateLayoutCardSize(el.dataset.category, width, bodyHeight);
+            } else if (el.classList.contains('canvas-note-card')) {
+                updateLayoutNoteCard(el.dataset.noteId, { width, bodyHeight });
+            }
+            debouncedSave();
+        },
+        onItemRemoved: (el) => {
+            selectionMgr?.deselectItem?.(el);
+            if (el.classList.contains('canvas-card')) {
+                const cat = el.dataset.category;
+                cardManager.removeCard(cat);
+                removeLayoutCard(cat);
+            } else if (el.classList.contains('canvas-header')) {
+                const id = el.dataset.headerId;
+                headerManager.removeHeader(id);
+                removeLayoutHeader(id);
+            } else if (el.classList.contains('canvas-note-card')) {
+                const noteId = el.dataset.noteId;
+                noteCardManager.removeNoteCard(noteId);
+                removeLayoutNoteCard(noteId);
+            }
+            updateCanvasEmptyState();
+            debouncedSave();
+        },
+    });
 
     // 4. Render cached cards + headers + notes instantly (before auth)
     if (layout) {
@@ -301,6 +360,7 @@ onDomReady(async () => {
         unsubNotes();
         unsubLayout();
         unsubCategorySettings();
+        keyboardCtrl?.destroy();
     });
 });
 
