@@ -30,7 +30,8 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>com.bot.bucketofthoughts</string>
-				<!-- Paste REVERSED_CLIENT_ID from GoogleService-Info.plist below (e.g. com.googleusercontent.apps.123456-abc) -->
+				<!-- REVERSED_CLIENT_ID from GoogleService-Info.plist (Google Sign-In callback) -->
+				<string>com.googleusercontent.apps.843739263347-4gnjgr7raeo7f16ohm8ejtv93di5dmom</string>
 			</array>
 		</dict>
 	</array>
