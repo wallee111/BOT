@@ -52,12 +52,13 @@
 
         <div class="main-content-wrap canvas-page">
             <!-- Canvas Viewport -->
-            <div class="canvas-viewport" id="canvasViewport"
-                 role="application" aria-label="Freeform canvas. Use Add List and Add Header buttons to add content.">
+            <div class="canvas-viewport" id="canvasViewport" tabindex="0"
+                 role="application" aria-label="Freeform canvas. Use Tab to focus cards, Arrow keys to move, Alt+Arrow keys to resize, and + or - to zoom.">
                 <div class="canvas-surface" id="canvasSurface">
                     <!-- Category cards and headers placed here dynamically -->
                 </div>
             </div>
+            <div id="canvasLiveAnnouncer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
             <!-- Zoom Controls — top-right overlay -->
             <div class="canvas-zoom-overlay" id="canvasToolbar" role="group" aria-label="Zoom controls">
@@ -82,6 +83,13 @@
                     </svg>
                     <span class="canvas-add-overlay__label">Add List</span>
                 </button>
+                <button type="button" class="canvas-add-overlay__btn canvas-add-overlay__btn--secondary" id="addNoteBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Pin note to canvas">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                        <polyline points="14 2 14 8 20 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    <span class="canvas-add-overlay__label">Add Note</span>
+                </button>
                 <button type="button" class="canvas-add-overlay__btn canvas-add-overlay__btn--secondary" id="addHeaderBtn" aria-label="Add header">
                     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                         <path d="M4 6h16M4 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
@@ -93,6 +101,11 @@
             <!-- Category Dropdown (md3-menu pattern) -->
             <div id="canvasCategoryMenu" class="md3-menu" hidden role="menu" aria-label="Choose category to add">
                 <div id="canvasCategoryMenuContent" class="md3-menu__scroll"></div>
+            </div>
+
+            <!-- Note Dropdown (md3-menu pattern) -->
+            <div id="canvasNoteMenu" class="md3-menu" hidden role="menu" aria-label="Choose note to pin">
+                <div id="canvasNoteMenuContent" class="md3-menu__scroll"></div>
             </div>
 
             <!-- Header Pills — bottom bar above navigation -->

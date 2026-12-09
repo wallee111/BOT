@@ -136,8 +136,8 @@ export function createSelectionManager(viewportEl, surfaceEl, engine, options = 
 
         deselectAll();
 
-        // Check cards
-        surfaceEl.querySelectorAll('.canvas-card, .canvas-header').forEach(el => {
+        // Check cards, headers, and pinned note cards
+        surfaceEl.querySelectorAll('.canvas-card, .canvas-header, .canvas-note-card').forEach(el => {
             const pos = parseTranslate(el);
             const w = el.offsetWidth;
             const h = el.offsetHeight;

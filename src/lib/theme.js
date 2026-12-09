@@ -13,17 +13,18 @@ function applyTheme(theme) {
 // 'bot:theme-change' to show the current theme.
 export const THEME_CHANGE_EVENT = 'bot:theme-change';
 
+export function toggleTheme() {
+    const current = document.documentElement.getAttribute('data-theme') || 'dark';
+    const next = current === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    document.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: next }));
+    return next;
+}
+
 export function initThemeToggle(buttonIds = ['themeToggle', 'themeToggleSidebar']) {
     applyTheme(localStorage.getItem(THEME_KEY) || 'dark');
 
-    const toggle = () => {
-        const current = document.documentElement.getAttribute('data-theme') || 'dark';
-        const next = current === 'dark' ? 'light' : 'dark';
-        applyTheme(next);
-        document.dispatchEvent(new CustomEvent(THEME_CHANGE_EVENT, { detail: next }));
-    };
-
     for (const id of buttonIds) {
-        document.getElementById(id)?.addEventListener('click', toggle);
+        document.getElementById(id)?.addEventListener('click', toggleTheme);
     }
 }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!--
+  Debug builds only. A free personal Apple team cannot sign an app that has
+  the Sign in with Apple capability, so Debug builds use no capabilities.
+  Release builds use App.entitlements (Sign in with Apple) for the App Store.
+  In a Debug build on a device, "Sign in with Apple" fails; Google works.
+-->
+<dict/>
+</plist>

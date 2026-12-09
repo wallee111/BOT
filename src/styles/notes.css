@@ -686,7 +686,8 @@
         width: 100%;
         min-width: unset;
         border-right: none;
-        /* Account for bottom nav: 68px + safe area */
+        /* Respect iOS status bar / Dynamic Island at top and 6-tab bottom nav at bottom */
+        padding-top: env(safe-area-inset-top, 0px);
         padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
         transition: transform var(--md-sys-motion-duration-medium, 200ms) var(--md-sys-motion-easing-standard, ease);
         z-index: 10;

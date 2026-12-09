@@ -5,6 +5,8 @@
  * - Swipe Right: Archive the idea
  */
 
+import { hapticImpact, hapticSelection } from '../lib/haptics.js';
+
 // Swipe configuration
 const SWIPE_THRESHOLD = 60;
 const REVEAL_DISTANCE = 120;
@@ -14,7 +16,7 @@ const SWIPE_VELOCITY_THRESHOLD = 0.3;
 const containerStates = new WeakMap();
 
 // Ignore these elements for swipe (clickable items)
-const SWIPE_IGNORE_SELECTOR = 'button, a, input, textarea, select, label, .category-chip, .priority-dot, .idea-thread, .idea-pin, .swipe-btn, .inline-edit, .inline-edit__input, .inline-edit__save, .inline-edit__cancel';
+const SWIPE_IGNORE_SELECTOR = 'button, a, input, textarea, select, label, .category-chip, .priority-dot, .idea-thread, .idea-pin, .idea-promote, .swipe-btn, .inline-edit, .inline-edit__input, .inline-edit__save, .inline-edit__cancel';
 
 /**
  * Initialize swipe gestures on a container
@@ -92,6 +94,7 @@ function handlePointerDown(e, container) {
     // Set up swipe tracking but DO NOT capture yet (wait for move direction)
     state.isDragging = true;
     state.hasMoved = false;
+    state.crossedThreshold = false;
     state.pointerId = e.pointerId;
     state.activeItem = swipeItem;
     state.contentEl = swipeContent;
@@ -155,6 +158,14 @@ function handlePointerMove(e, container) {
         // Update visual state for feedback
         state.activeItem?.classList.toggle('swiping-left', deltaX < -20);
         state.activeItem?.classList.toggle('swiping-right', deltaX > 20);
+
+        const nowPastThreshold = Math.abs(deltaX) > SWIPE_THRESHOLD;
+        if (nowPastThreshold && !state.crossedThreshold) {
+            state.crossedThreshold = true;
+            hapticSelection();
+        } else if (!nowPastThreshold && state.crossedThreshold) {
+            state.crossedThreshold = false;
+        }
     }
 }
 
@@ -178,6 +189,7 @@ function handlePointerUp(e, container) {
         } else {
             // Swiped right - archive (needs slightly more intent)
             if (Math.abs(deltaX) > 60) {
+                hapticImpact('medium');
                 if (state.handlers.onArchive) {
                     state.handlers.onArchive(state.activeItem);
                 }

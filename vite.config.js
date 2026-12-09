@@ -50,7 +50,7 @@ export default defineConfig(({ command, mode }) => {
             chunkSizeWarningLimit: 500,
             // Enable minification and tree-shaking
             minify: 'esbuild',
-            target: 'es2020',
+            target: 'es2022',
             // Optimize CSS
             cssCodeSplit: true,
             cssMinify: true,

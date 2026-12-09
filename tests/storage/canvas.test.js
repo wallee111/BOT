@@ -126,4 +126,77 @@ describe('createCanvasStore', () => {
     const layout = await canvas.load();
     expect(layout.viewport.zoom).toBeLessThanOrEqual(3.0);
   });
+
+  it('renames a category card on canvas when categories.renameCategory runs, and deduplicates on merge', async () => {
+    const { createStorage } = await import('../../src/lib/storage/create-storage.js');
+    const storage = createStorage(deps);
+    await storage.canvas.save({
+      cards: [
+        { categoryName: 'Work', x: 80, y: 120, width: 320, bodyHeight: 400 },
+        { categoryName: 'Home', x: 440, y: 120, width: 320, bodyHeight: 400 },
+      ],
+      headers: [],
+      viewport: { panX: 0, panY: 0, zoom: 1 },
+    });
+    await storage.categories.renameCategory('Work', 'Career');
+    let loaded = await storage.canvas.load();
+    expect(loaded.cards.map(c => c.categoryName)).toEqual(['Career', 'Home']);
+    expect(loaded.cards[0].x).toBe(80);
+
+    // Merging Career -> Home keeps Home and drops duplicate
+    await storage.categories.renameCategory('Career', 'Home');
+    loaded = await storage.canvas.load();
+    expect(loaded.cards.map(c => c.categoryName)).toEqual(['Home']);
+  });
+
+  describe('noteCards schema & pinNote/unpinNote', () => {
+    it('normalizes missing noteCards to [], drops blank noteIds, coerces coords, and deduplicates repeated noteIds', async () => {
+      deps.firestore._seed('canvasLayouts', 'test-user', {
+        cards: [],
+        headers: [],
+        viewport: { panX: 0, panY: 0, zoom: 1 },
+      });
+      expect((await canvas.load()).noteCards).toEqual([]);
+
+      await canvas.save({
+        cards: [],
+        headers: [],
+        noteCards: [
+          { noteId: '  note-1  ', x: '120', y: '240', width: '360', bodyHeight: '280' },
+          { noteId: 'note-1', x: 999, y: 999 },
+          { noteId: '   ', x: 10, y: 10 },
+        ],
+        viewport: { panX: 0, panY: 0, zoom: 1 },
+      });
+
+      const loaded = await canvas.load();
+      expect(loaded.noteCards).toEqual([
+        { noteId: 'note-1', x: 120, y: 240, width: 360, bodyHeight: 280 },
+      ]);
+    });
+
+    it('pinNote places a grid-snapped note card without duplicating an already-pinned note, and unpinNote removes it', async () => {
+      await canvas.save({
+        cards: [],
+        headers: [],
+        noteCards: [],
+        viewport: { panX: -200, panY: -100, zoom: 1 },
+      });
+
+      const first = await canvas.pinNote('note-42');
+      expect(first.added).toBe(true);
+      expect(first.card.noteId).toBe('note-42');
+      expect(first.card.x % 20).toBe(0);
+      expect(first.card.y % 20).toBe(0);
+
+      const duplicate = await canvas.pinNote('note-42');
+      expect(duplicate.added).toBe(false);
+      expect((await canvas.load()).noteCards).toHaveLength(1);
+
+      const removed = await canvas.unpinNote('note-42');
+      expect(removed).toBe(true);
+      expect((await canvas.load()).noteCards).toEqual([]);
+      expect(await canvas.unpinNote('note-42')).toBe(false);
+    });
+  });
 });

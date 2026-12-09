@@ -1,141 +1,112 @@
-// Authentication module for the app
+// Authentication module for Web (PWA) and native iOS (Capacitor)
 import {
-    getAuth,
-    onAuthStateChanged,
-    GoogleAuthProvider,
-    signInWithRedirect,
-    signInWithPopup,
-    getRedirectResult,
-    signOut,
+  getAuth,
+  initializeAuth,
+  indexedDBLocalPersistence,
+  onAuthStateChanged,
+  deleteUser,
 } from 'firebase/auth';
 import { app } from './firebase.js';
-const auth = getAuth(app);
-const provider = new GoogleAuthProvider();
-provider.setCustomParameters({ prompt: 'select_account' });
+import { createNativeAuthBridge, isNativePlatform } from './native-auth.js';
 
-// Detect if running on Capacitor (mobile)
-const isCapacitor = () => {
+function createFirebaseAuthInstance() {
+  if (isNativePlatform()) {
     try {
-        return window.Capacitor?.isNativePlatform?.() ?? false;
+      return initializeAuth(app, {
+        persistence: indexedDBLocalPersistence,
+      });
     } catch {
-        return false;
+      return getAuth(app);
     }
-};
+  }
+  return getAuth(app);
+}
+
+const auth = createFirebaseAuthInstance();
+const authBridge = createNativeAuthBridge({ auth });
 
 let currentUser = null;
-let authInitialized = false;
 let authInitPromise = null;
 
-// Handle redirect result on app startup (called once per session)
-async function initializeAuthOnStartup() {
-    try {
-        // On iOS (Capacitor), check for redirect result from Google OAuth
-        if (isCapacitor()) {
-            console.log('[auth] Capacitor detected - checking for redirect result on startup');
-            const result = await getRedirectResult(auth);
-            if (result?.user) {
-                console.log('[auth] User authenticated via redirect');
-                currentUser = result.user;
-                authInitialized = true;
-                return result.user;
-            }
-        }
-    } catch (error) {
-        console.error('[auth] Startup redirect check error:', error);
-        // Continue even if redirect check fails - user might already be logged in
-    }
-
-    // Fall back to normal auth state check
-    return waitForAuthState();
-}
-
-// Wait for current auth state without creating new users
 function waitForAuthState() {
-    if (authInitPromise) return authInitPromise;
-    authInitPromise = new Promise((resolve) => {
-        const unsub = onAuthStateChanged(auth, (user) => {
-            currentUser = user || null;
-            authInitialized = true;
-            unsub();
-            resolve(currentUser);
-        });
+  if (authInitPromise) return authInitPromise;
+  authInitPromise = new Promise((resolve) => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      currentUser = user || null;
+      unsub();
+      resolve(currentUser);
     });
-    return authInitPromise;
+  });
+  return authInitPromise;
 }
 
-// Initialize auth on module load (runs once)
-const startupInitPromise = initializeAuthOnStartup();
+const startupInitPromise = waitForAuthState();
 
 export async function ensureAuthSession({ requireAuth = false } = {}) {
-    // Wait for startup initialization first (handles OAuth redirects)
-    await startupInitPromise;
-
-    // Then check current auth state
-    const existing = auth.currentUser || currentUser;
-
-    if (existing || !requireAuth) {
-        return existing ?? null;
-    }
-    throw new Error('AUTH_REQUIRED');
+  await startupInitPromise;
+  const existing = auth.currentUser || currentUser;
+  if (existing || !requireAuth) {
+    return existing ?? null;
+  }
+  throw new Error('AUTH_REQUIRED');
 }
 
 export async function getCurrentUser() {
-    // Wait for startup auth initialization first
-    await startupInitPromise;
-    const user = auth.currentUser || currentUser;
-    return user ?? null;
+  await startupInitPromise;
+  const user = auth.currentUser || currentUser;
+  return user ?? null;
 }
 
 export async function getCurrentUserId() {
-    const user = await getCurrentUser();
-    return user?.uid ?? null;
+  const user = await getCurrentUser();
+  return user?.uid ?? null;
 }
 
 export async function getCurrentUserProfile() {
-    const user = await getCurrentUser();
-    if (!user) return null;
-    return {
-        uid: user.uid,
-        displayName: user.displayName || '',
-        email: user.email || '',
-        photoURL: user.photoURL || ''
-    };
+  const user = await getCurrentUser();
+  if (!user) return null;
+  return {
+    uid: user.uid,
+    displayName: user.displayName || '',
+    email: user.email || user.providerData?.[0]?.email || '',
+    photoURL: user.photoURL || '',
+  };
 }
 
 export async function signInWithGoogle() {
-    try {
-        // Quick sync check — skip the full startup await
-        if (auth.currentUser) {
-            console.log('[auth] User already signed in');
-            return auth.currentUser;
-        }
+  if (auth.currentUser) return auth.currentUser;
+  const user = await authBridge.signInWithGoogle();
+  currentUser = user;
+  return user;
+}
 
-        // Use redirect for Capacitor (iOS/Android), popup for web
-        if (isCapacitor()) {
-            console.log('[auth] Capacitor detected - using redirect flow');
-            await signInWithRedirect(auth, provider);
-            // After redirect, page will reload and initializeAuthOnStartup() handles the result
-        } else {
-            console.log('[auth] Web detected - using popup flow');
-            const result = await signInWithPopup(auth, provider);
-            currentUser = result.user;
-            authInitialized = true;
-            console.log('[auth] Popup sign-in successful');
-            return result.user;
-        }
-    } catch (error) {
-        console.error('[auth] Sign in error:', error);
-        throw error;
-    }
+export async function signInWithApple() {
+  if (auth.currentUser) return auth.currentUser;
+  const user = await authBridge.signInWithApple();
+  currentUser = user;
+  return user;
+}
+
+export async function reauthenticateCurrentUser() {
+  const user = auth.currentUser || (await getCurrentUser());
+  await authBridge.reauthenticateUser(user);
+  return auth.currentUser || user;
+}
+
+export async function deleteCurrentAuthUser() {
+  const user = auth.currentUser || (await getCurrentUser());
+  if (!user) throw new Error('No authenticated user');
+  await deleteUser(user);
+  currentUser = null;
 }
 
 export async function signOutUser() {
-    await signOut(auth);
-    currentUser = null;
+  await authBridge.signOutUser();
+  currentUser = null;
 }
 
 export function onAuthChange(callback) {
-    return onAuthStateChanged(auth, callback);
+  return onAuthStateChanged(auth, callback);
 }
 
 export { auth };

@@ -1,6 +1,6 @@
 # Bucket of Thoughts (BOT) — Project Architecture & Developer Notes
 
-> **Last updated:** 2026-12-08 (Engineering handoff & full codebase audit)
+> **Last updated:** 2026-12-09 (Phase 3 Product & iOS App Store readiness complete)
 
 ## 1. Project Overview
 
@@ -19,11 +19,12 @@
   - `index.html` → `src/js/index.js` — Quick-capture bar + Pinned / Feed / Hidden dashboard
   - `review.html` → `src/js/review.js` — Search, multi-category filter, status filter, priority/date sort
   - `categories.html` → `src/js/categories.js` — Category rename, color picker, feed visibility toggle, pie-chart breakdowns
-  - `canvas.html` → `src/js/canvas.js` (+ `canvas-engine.js`, `canvas-cards.js`, `canvas-headers.js`, `canvas-selection.js`, `canvas-overlay-drag.js`) — Infinite pan/zoom spatial board of category lists and headers
-  - `notes.html` → `src/js/notes.js` — Three-panel (desktop) / drill-down (mobile) rich-text Notes & Folders editor
-  - `account.html` → `src/js/account.js` — User email display, theme switch, sign-out
-  - `signin.html` → `src/js/signin.js` — Google OAuth sign-in + "Try Demo" entry
+  - `canvas.html` → `src/js/canvas.js` (+ `canvas-engine.js`, `canvas-cards.js`, `canvas-headers.js`, `canvas-notes.js`, `canvas-selection.js`, `canvas-overlay-drag.js`, `src/lib/canvas-wheel.js`, `src/lib/canvas-keyboard.js`, `src/lib/canvas-culling.js`) — Infinite pan/zoom spatial board of category lists, pinned rich notes, and headers with WCAG 2.2 AA keyboard controls and frustum culling
+  - `notes.html` → `src/js/notes.js` (+ `src/lib/idea-promotion.js`) — Three-panel (desktop) / drill-down (mobile) rich-text Notes & Folders editor with Idea → Note promotion and Pin to Canvas
+  - `account.html` → `src/js/account.js` (+ lazy `src/lib/account-deletion.js`) — User email display, theme switch, sign-out, and App Store Guideline 5.1.1(v) in-app account & data deletion
+  - `signin.html` → `src/js/signin.js` (+ `src/lib/native-auth.js`) — Native iOS & Web Sign in with Apple + Google OAuth sign-in + "Try Demo" entry
   - `demo.html` — Portfolio demo landing page (`sessionStorage.bot_demo_mode = 'true'`)
+- **Global Shell & Search (`src/lib/`):** `app-shell.js`, `deep-links.js`, `command-palette-trigger.js` + lazy `command-palette.js` & `command-search.js` (`Cmd/Ctrl+K` fuzzy search across Ideas, Notes, Categories, Canvas, and Quick Actions), `haptics.js` (`@capacitor/haptics`).
 
 ### Domain Data Layer (`src/lib/storage/`)
 Decomposed from the legacy `src/lib/storage.js` monolith into a dependency-injected factory (`createStorage(deps)`):
@@ -49,17 +50,18 @@ Decomposed from the legacy `src/lib/storage.js` monolith into a dependency-injec
 ## 3. Commands
 
 ```bash
-npm run dev              # Start Vite dev server on :5173
-npm test                 # Run Vitest unit suite (111 tests across 17 files)
+npm run dev              # Start Vite dev server on :5173 (uses BOT-Dev)
+npm test                 # Run Vitest unit suite (247 tests across 37 files)
+npm run test:rules       # Run Firestore security rules unit tests in the local emulator (OpenJDK 27)
 npm run build            # Build MPA into dist/ and stamp build ID into dist/sw.js (dist/ is not in Git; `firebase deploy --only hosting` runs this build first)
-(cd functions && npm test) # Run Jest tests for Cloud Functions API
+(cd functions && npm test) # Run Jest tests for Cloud Functions API (13 tests across 4 files)
 ./deploy-backend.sh <BOT-Dev|prod> # Deploy Firestore rules & indexes safely
-npm run cap:sync         # Build web assets and sync to ios/
+npm run cap:sync         # Build web assets and sync to ios/ (Capacitor 8 SwiftPM)
 ```
 
 ## 4. Working Tree State & Active Known Issues (2026-12 Audit)
 
-> **Important:** Branch `phase-1-data-layer` currently has uncommitted work completing the transition from `local-cache.js`/`mutation-queue.js` to `write-runner.js` + Firestore IndexedDB persistence, and renaming `thread-notes` → `comments`.
+> **Current Branch:** `phase-3-product-ios` (merged `phase-1-data-layer`, `chore/functions-sdk-upgrade`, and `phase-2-hygiene` into local `main` first). All Phase 1, Phase 2 (including carryovers 14 & 15), and Phase 3 tasks are complete and verified locally. No changes have been pushed or deployed to Firebase yet.
 
 ### Priority Bugs to Fix Next
 1. ✅ Fixed (Phase 1 Task 1) **Canvas Firestore `create` fails silently (`src/lib/storage/domains/canvas.js` vs `firestore.rules`):** `canvas.save()` writes `normalized` without `userId`, violating `request.resource.data.userId == request.auth.uid` in `firestore.rules` on initial document creation, while `catch {}` swallows the `PERMISSION_DENIED` error.
@@ -89,8 +91,15 @@ npm run cap:sync         # Build web assets and sync to ios/
 11. ✅ Old root notes are in `docs/archive/` (Task 11).
 12. ✅ `react-app/`, `BucketofThoughts/`, `Front-end-dev/`, `run-bot-agent.sh` are on the local `experimental` branch (Task 12).
 13. ✅ Firebase web config comes from `.env.production` / `.env.development`; `npm run dev` uses BOT-Dev (Task 13, §4.9).
-14. ⏸ Skipped: Firestore rules unit tests (Task 14). This machine has no Java runtime, which the Firestore emulator needs.
-15. ⏸ Skipped: Cloud Functions schema drift (Task 15, §4.10). It waits for PR #6 (`chore/functions-sdk-upgrade`) to merge.
+14. ✅ Firestore rules unit tests across all collections in the emulator (Phase 3 Task 0.3 / carryover Task 14).
+15. ✅ Cloud Functions schema parity (`priority: ''`, primary `category`, hashtag extraction, user-scoped `categorySettings` doc IDs) and Hosting `/api/**` rewrite (Phase 3 Task 0.4 / carryover Task 15, §4.10).
+
+### Phase 3 — Product & iOS App Store Readiness (branch `phase-3-product-ios`, plan `docs/superpowers/plans/2026-12-08-audit-phase-3-product-ios.md`)
+1. ✅ Post-Phase-2 audit bugfixes (`getPalette()` deleted-color resurrection, `renameCategory` `visible: false` + canvas card rename/dedup, dynamic Demo vs. Prod storage split + `onDomReady`) (Tasks 0.1–0.2).
+2. ✅ Track A — Ideas ↔ Notes ↔ Canvas bridge: cross-page URL deep links (`src/lib/deep-links.js`), XSS-safe Promote Idea + Thread Comments → Rich Note (`src/lib/idea-promotion.js`), and Pin Rich Note → Spatial Canvas (`src/js/canvas-notes.js`, `canvasLayouts.noteCards`) (Tasks 1–5).
+3. ✅ Track B — Global `Cmd/Ctrl + K` Command Palette & mobile search button across all pages (`src/lib/command-search.js`, `src/lib/command-palette-trigger.js`, lazy `src/lib/command-palette.js`) preserving zero-Firestore initial bundles on `signin.html` and `account.html` (Tasks 6–7).
+4. ✅ Track C — Canvas UX, WCAG 2.2 AA keyboard controls, and performance: Figma/Freeform trackpad pan vs. pinch-zoom (`src/lib/canvas-wheel.js`), keyboard movement/resize/delete/zoom/auto-pan/live announcements (`src/lib/canvas-keyboard.js`), and 320px-overscan viewport frustum culling for 100–300+ card boards (`src/lib/canvas-culling.js`) (Tasks 8–10).
+5. ✅ Track D — iOS App Store readiness: native + web Sign in with Apple & Google Sign-In (`@capacitor-firebase/authentication`, `src/lib/native-auth.js`), Guideline 5.1.1(v) in-app account & Firestore data deletion (`src/lib/account-deletion.js`), `@capacitor/haptics` tactile feedback (`src/lib/haptics.js`), and `capacitor.config.json` + `Info.plist` + `App.entitlements` + `PrivacyInfo.xcprivacy` synced into `CapApp-SPM` (Tasks 11–14).
 
 ## 5. Changelog
 
@@ -137,3 +146,24 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — feat(config): read the Firebase config from .env files; dev uses BOT-Dev — audit ref: Roadmap P2.4 (Will's choice)
 - 2026-12-08 — Phase 2 complete except Tasks 14 (needs Java) and 15 (waits for PR #6) — 190 Vitest tests, 8 Jest tests, build OK. **Pending (Will):** signed-in browser checks; BOT-Dev Google sign-in from localhost.
 - 2026-12-08 — fix: Phase 2 final review — canvas adopts a legacy unstamped layout once; Review clears is-editing on every editor close and no longer reads all ideas twice at start-up; idea bubble accepts only known priorities — 196 Vitest tests, 8 Jest tests, build OK — audit ref: Phase 2 final review C1, I2–I4
+- 2026-12-08 — docs(plans): add approved Phase 3 design spec and implementation plan — audit ref: Phase 3 Roadmap
+- 2026-12-08 — fix(categories): trust remote palette deletes, keep visibility on rename, and rename canvas cards — audit ref: Post-Phase-2 audit residual #1 & #2
+- 2026-12-08 — perf(storage): split demo and prod storage dynamically and avoid import-time Firestore boot — audit ref: Post-Phase-2 audit residual #3
+- 2026-12-08 — fix(api): align Cloud Functions idea/category schema with web app and add /api/** rewrite — audit ref: Medium §4.10 (Phase 2 Task 15 carryover)
+- 2026-12-08 — test(rules): cover every collection's Firestore security rules in the emulator — audit ref: Roadmap P2.4 (Phase 2 Task 14 carryover)
+- 2026-12-08 — feat(nav): add cross-page URL deep-link parser and handlers for Capture, Review, Notes, and Canvas — audit ref: Roadmap P3.1 & P3.2
+- 2026-12-08 — feat(storage): add comments.getAll and ideas.setPromotedNoteId for note promotion — audit ref: Roadmap P3.1
+- 2026-12-08 — feat(notes): promote ideas and their thread comments into rich notes — audit ref: Roadmap P3.1
+- 2026-12-08 — feat(canvas): support noteCards in canvasLayouts storage, demo seed, and Firestore rules — audit ref: Roadmap P3.1
+- 2026-12-08 — feat(canvas): pin rich notes onto the spatial canvas and click through to edit — audit ref: Roadmap P3.1
+- 2026-12-08 — feat(search): add fuzzy workspace search and XSS-safe match highlighter for command palette — audit ref: Roadmap P3.2
+- 2026-12-08 — feat(shell): mount global Cmd/Ctrl+K command palette and mobile search trigger across all pages — audit ref: Roadmap P3.2
+- 2026-12-08 — fix(canvas): pan on two-finger trackpad scroll and zoom smoothly on trackpad pinch or Ctrl/Cmd+wheel — audit ref: Roadmap P3.4
+- 2026-12-08 — feat(canvas): add WCAG 2.2 AA keyboard movement, resize, zoom shortcuts, auto-pan, and live announcements — audit ref: Roadmap P3.4
+- 2026-12-08 — perf(canvas): cull off-screen card bodies outside the viewport frustum for 60fps large boards — audit ref: Roadmap P3.4
+- 2026-12-08 — feat(auth): add native iOS and web Sign in with Apple and Google Sign-In via Capacitor Firebase Auth — audit ref: Medium §4.11, Roadmap P3.3
+- 2026-12-08 — feat(account): add in-app account and Firestore data deletion for App Store Guideline 5.1.1(v) — audit ref: Medium §4.11
+- 2026-12-08 — feat(ios): add Capacitor haptics feedback for swipe-to-archive, pin toggles, and canvas grid snap — audit ref: Medium §4.11, Roadmap P3.3
+- 2026-12-08 — chore(ios): configure Capacitor 8 SPM plugins, Info.plist URL schemes, Apple Sign-In entitlement, and PrivacyInfo.xcprivacy — audit ref: Medium §4.11, Roadmap P3.3
+- 2026-12-09 — docs: record Phase 3 completion and iOS App Store release checklist — 247 Vitest tests (37 files), 13 Cloud Functions Jest tests (4 files), 7 Firestore emulator rules suites, `plutil -lint` OK, build & bundle split OK. **Pending (Will):** `./deploy-backend.sh BOT-Dev` / `prod` for updated `firestore.rules`; Apple Developer Portal + Firebase Console Apple Sign-In & `GoogleService-Info.plist` setup before Xcode Archive.
+- 2026-12-09 — fix(ios): Debug builds sign with a free Apple team (no Sign in with Apple entitlement); native sign-in no longer hangs on the Capacitor plugin proxy; iOS app registered in prod Firebase with GoogleService-Info.plist and the Google Sign-In URL scheme — Google sign-in checked on a real iPhone by Will

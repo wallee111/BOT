@@ -5,10 +5,32 @@ const LOCAL_CANVAS_KEY = 'canvas_layout_v1';
 const DEFAULT_CANVAS_LAYOUT = {
   cards: [],
   headers: [],
+  noteCards: [],
   viewport: { panX: 0, panY: 0, zoom: 1.0 },
 };
 
-function normalizeCanvasLayout(data) {
+function snap20(val) {
+  return Math.round((Number(val) || 0) / 20) * 20;
+}
+
+export function normalizeCanvasLayout(data) {
+  const seenNoteIds = new Set();
+  const noteCards = [];
+  if (Array.isArray(data?.noteCards)) {
+    for (const raw of data.noteCards) {
+      const noteId = typeof raw?.noteId === 'string' ? raw.noteId.trim() : '';
+      if (!noteId || seenNoteIds.has(noteId)) continue;
+      seenNoteIds.add(noteId);
+      noteCards.push({
+        noteId,
+        x: Number(raw.x) || 0,
+        y: Number(raw.y) || 0,
+        width: Number(raw.width) || 0,
+        bodyHeight: Number(raw.bodyHeight) || 0,
+      });
+    }
+  }
+
   return {
     cards: Array.isArray(data?.cards)
       ? data.cards.map(c => ({
@@ -24,6 +46,7 @@ function normalizeCanvasLayout(data) {
           x: Number(h.x) || 0, y: Number(h.y) || 0,
         }))
       : [],
+    noteCards,
     viewport: {
       panX: Number(data?.viewport?.panX) || 0,
       panY: Number(data?.viewport?.panY) || 0,
@@ -33,7 +56,7 @@ function normalizeCanvasLayout(data) {
 }
 
 export function createCanvasStore(deps) {
-  const { firestore, auth, localStorage } = deps;
+  const { firestore, auth, localStorage, emitEvent } = deps;
 
   // The local copy is stamped with the user it belongs to. An open Canvas
   // tab can still save after its user signed out in another tab; the stamp
@@ -116,10 +139,79 @@ export function createCanvasStore(deps) {
       lastKnownUserId = userId;
       const docRef = firestore.doc('canvasLayouts', userId);
       // firestore.rules require userId on create of canvasLayouts/{userId}.
+      emitEvent?.('bot:write-started', { type: 'saveCanvasLayout' });
       await firestore.setDoc(docRef, { ...normalized, userId });
     } catch (error) {
       console.warn('[canvasStore] Firestore save failed:', error);
     }
+  }
+
+  async function renameCategoryCard(currentName, nextName) {
+    const current = (currentName || '').trim();
+    const next = (nextName || '').trim();
+    if (!current || !next || current === next) return false;
+
+    const layout = await load();
+    const currentLower = current.toLowerCase();
+    const nextLower = next.toLowerCase();
+    const hasMatch = layout.cards.some(c => c.categoryName.toLowerCase() === currentLower);
+    if (!hasMatch) return false;
+
+    const nextAlreadyExists =
+      currentLower !== nextLower &&
+      layout.cards.some(c => c.categoryName.toLowerCase() === nextLower);
+
+    const nextCards = nextAlreadyExists
+      ? layout.cards.filter(c => c.categoryName.toLowerCase() !== currentLower)
+      : layout.cards.map(c =>
+          c.categoryName.toLowerCase() === currentLower ? { ...c, categoryName: next } : c
+        );
+
+    await save({ ...layout, cards: nextCards });
+    return true;
+  }
+
+  async function pinNote(noteId, coords = {}) {
+    const cleanId = typeof noteId === 'string' ? noteId.trim() : '';
+    if (!cleanId) throw new Error('noteId is required');
+
+    const layout = await load();
+    const existing = layout.noteCards.find((n) => n.noteId === cleanId);
+    if (existing) {
+      return { added: false, card: existing };
+    }
+
+    const zoom = layout.viewport?.zoom || 1;
+    const baseX = (-Number(layout.viewport?.panX || 0)) / zoom + 160 + (layout.noteCards.length % 6) * 40;
+    const baseY = (-Number(layout.viewport?.panY || 0)) / zoom + 120 + (layout.noteCards.length % 6) * 40;
+    const card = {
+      noteId: cleanId,
+      x: snap20(coords.x !== undefined ? coords.x : baseX),
+      y: snap20(coords.y !== undefined ? coords.y : baseY),
+      width: Number(coords.width) || 0,
+      bodyHeight: Number(coords.bodyHeight) || 0,
+    };
+
+    await save({
+      ...layout,
+      noteCards: [...layout.noteCards, card],
+    });
+    return { added: true, card };
+  }
+
+  async function unpinNote(noteId) {
+    const cleanId = typeof noteId === 'string' ? noteId.trim() : '';
+    if (!cleanId) return false;
+
+    const layout = await load();
+    const exists = layout.noteCards.some((n) => n.noteId === cleanId);
+    if (!exists) return false;
+
+    await save({
+      ...layout,
+      noteCards: layout.noteCards.filter((n) => n.noteId !== cleanId),
+    });
+    return true;
   }
 
   function subscribe(callback) {
@@ -145,5 +237,5 @@ export function createCanvasStore(deps) {
     return () => unsubscribe();
   }
 
-  return { load, save, subscribe };
+  return { load, save, subscribe, renameCategoryCard, pinNote, unpinNote };
 }

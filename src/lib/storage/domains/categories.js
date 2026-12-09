@@ -45,6 +45,7 @@ export function createCategoriesStore(deps) {
 
   // --- Cross-store wiring (set externally by createStorage) ---
   let getIdeasForRename = null;
+  let onCategoryRenamed = null;
 
   // --- Local cache helpers ---
 
@@ -184,11 +185,6 @@ export function createCategoriesStore(deps) {
     if (!force && Object.keys(localSettings).length && !cacheValid) {
       if (firestoreAllowed) {
         fetchFromFirestore()
-          .then(firestoreSettings => {
-            const merged = { ...localSettings, ...firestoreSettings };
-            categorySettingsCache = normalizePaletteSettings(merged);
-            writeToLocal(categorySettingsCache);
-          })
           .catch(error => {
             if (!handlePermissionError(error)) {
               console.warn('Background category settings fetch failed:', error);
@@ -201,7 +197,7 @@ export function createCategoriesStore(deps) {
     if (force || (!cacheValid && firestoreAllowed)) {
       try {
         const fresh = await fetchFromFirestore();
-        return { ...localSettings, ...fresh };
+        return { ...fresh };
       } catch (error) {
         if (!handlePermissionError(error)) {
           console.warn('Unable to fetch category settings from Firestore:', error);
@@ -381,22 +377,38 @@ export function createCategoriesStore(deps) {
       }
     }
 
-    // Migrate category setting doc. Read the color from the local cache, not
-    // with getDoc: firestore.rules refuse a read of a doc that does not exist.
+    // Migrate category setting doc. Read color & visibility from the local
+    // cache, not with getDoc: firestore.rules refuse a read of a non-existent doc.
     ensureCache();
-    const preservedColor = (categorySettingsCache[current]?.color || '').trim().toLowerCase();
-    const newRefHasColor = Boolean(categorySettingsCache[next]?.color);
+    const oldEntry = categorySettingsCache[current];
+    const existingNew = categorySettingsCache[next] || {};
+    const preservedColor = (oldEntry?.color || '').trim().toLowerCase();
+    const newRefHasColor = Boolean(existingNew.color);
+    const finalColor = (existingNew.color || preservedColor || '').toLowerCase();
+    const finalVisible = existingNew.visible === false || (existingNew.visible === undefined && oldEntry?.visible === false)
+      ? false
+      : true;
+    const needsSettingDoc = Boolean(finalColor) || finalVisible === false;
     const hadOldEntry = Object.prototype.hasOwnProperty.call(categorySettingsCache, current);
+
     try {
       const userId = await auth.getCurrentUserId();
       if (userId) {
         const oldRef = firestore.doc(collectionRef, categoryDocId(userId, current));
         const newRef = firestore.doc(collectionRef, categoryDocId(userId, next));
-        const payload = { userId, name: next };
-        if (preservedColor && !newRefHasColor) {
-          payload.color = preservedColor;
+        if (needsSettingDoc) {
+          const payload = { userId, name: next };
+          if (preservedColor && !newRefHasColor) {
+            payload.color = preservedColor;
+          } else if (finalColor) {
+            payload.color = finalColor;
+          }
+          if (finalVisible === false) {
+            payload.visible = false;
+          }
+          emitEvent?.('bot:write-started', { type: 'renameCategory' });
+          await firestore.setDoc(newRef, payload, { merge: true });
         }
-        await firestore.setDoc(newRef, payload, { merge: true });
         if (hadOldEntry) {
           await firestore.deleteDoc(oldRef);
         }
@@ -409,10 +421,11 @@ export function createCategoriesStore(deps) {
     // Update local cache
     ensureCache();
     if (categorySettingsCache) {
-      const existingNew = categorySettingsCache[next] || {};
-      const finalColor = (existingNew.color || preservedColor || '').toLowerCase();
-      if (finalColor) {
-        categorySettingsCache[next] = { color: finalColor };
+      if (needsSettingDoc) {
+        const nextEntry = {};
+        if (finalColor) nextEntry.color = finalColor;
+        if (finalVisible === false) nextEntry.visible = false;
+        categorySettingsCache[next] = nextEntry;
       } else if (Object.prototype.hasOwnProperty.call(categorySettingsCache, next)) {
         delete categorySettingsCache[next];
       }
@@ -422,6 +435,8 @@ export function createCategoriesStore(deps) {
       categorySettingsCache = normalizePaletteSettings(categorySettingsCache);
       writeToLocal(categorySettingsCache);
     }
+
+    await onCategoryRenamed?.(current, next);
 
     return { updatedIdeas: matching.length };
   }
@@ -502,9 +517,11 @@ export function createCategoriesStore(deps) {
     trackUsage,
     getByRecentUsage,
 
-    // Allow external wiring of cross-store dependency
+    // Allow external wiring of cross-store dependencies
     get getIdeasForRename() { return getIdeasForRename; },
     set getIdeasForRename(fn) { getIdeasForRename = fn; },
+    get onCategoryRenamed() { return onCategoryRenamed; },
+    set onCategoryRenamed(fn) { onCategoryRenamed = fn; },
   };
 
   return store;

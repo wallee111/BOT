@@ -9,6 +9,7 @@ import { initThemeToggle } from './theme.js';
 import { clearLocalUserData, watchSignOutFromOtherTabs } from './sign-out.js';
 import { createSyncStatus } from './sync-status.js';
 import { waitForAllPendingWrites } from './storage/persistence.js';
+import { initCommandPaletteTrigger } from './command-palette-trigger.js';
 
 const SIGN_IN_URL = '/signin.html';
 
@@ -23,6 +24,7 @@ const defaultDeps = {
   watchSignOutFromOtherTabs,
   createSyncStatus,
   waitForPendingWrites: waitForAllPendingWrites,
+  initCommandPaletteTrigger,
   get window() { return window; },
 };
 
@@ -30,6 +32,19 @@ function startSyncStatus(deps, options) {
   const element = deps.window.document.getElementById('sidebarSync');
   if (!element) return;
   deps.createSyncStatus({ element, window: deps.window, ...options }).update();
+}
+
+/**
+ * Run `fn` once the HTML document is parsed. Safe for modules whose
+ * dependency graph uses top-level `await` (where `DOMContentLoaded` may have
+ * already fired before the entry module finishes evaluating).
+ */
+export function onDomReady(fn, doc = document) {
+  if (doc.readyState === 'loading') {
+    doc.addEventListener('DOMContentLoaded', fn, { once: true });
+  } else {
+    fn();
+  }
 }
 
 /**
@@ -42,6 +57,7 @@ export async function initAppShell({ page, requireAuth = true, trackPendingWrite
   if (deps.isDemo()) {
     deps.injectDemoBanner();
     deps.markDemoNav();
+    deps.initCommandPaletteTrigger?.({ page, window: deps.window });
     startSyncStatus(deps, { waitForPendingWrites: null, demo: true });
     return { user: null, demo: true };
   }
@@ -62,6 +78,7 @@ export async function initAppShell({ page, requireAuth = true, trackPendingWrite
   }
 
   deps.watchSignOutFromOtherTabs({ window: deps.window, onSignedOut: () => deps.redirect(SIGN_IN_URL) });
+  deps.initCommandPaletteTrigger?.({ page, window: deps.window });
   startSyncStatus(deps, { waitForPendingWrites: trackPendingWrites ? deps.waitForPendingWrites : null });
   return { user, demo: false };
 }

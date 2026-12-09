@@ -127,4 +127,30 @@ describe('createCategoriesStore', () => {
     await categories.cleanupUnused(['orphan']);
     expect(deps.emitEvent).toHaveBeenCalledWith('categoryDeleted', expect.objectContaining({ category: 'orphan' }));
   });
+
+  it('getPalette({ force: true }) drops deleted category colors instead of resurrecting from local cache', async () => {
+    await categories.setColor('Work', '#ff0000');
+    await deps.firestore.deleteDoc(deps.firestore.doc('categorySettings', 'test-user_work'));
+    const palette = await categories.getPalette({ force: true });
+    expect(palette.Work).toBeUndefined();
+  });
+
+  it('renameCategory preserves visible: false and does not write an empty Firestore doc when settings are default', async () => {
+    await categories.setVisibility('Secret', false);
+    await categories.renameCategory('Secret', 'Private');
+    const palette = await categories.getPalette();
+    expect(palette.Private).toEqual({ visible: false });
+    expect(palette.Secret).toBeUndefined();
+    expect(deps.firestore._data.get('categorySettings/test-user_private')).toMatchObject({
+      userId: 'test-user',
+      name: 'Private',
+      visible: false,
+    });
+
+    // Default category (no custom color, visible: true) writes no categorySettings doc on rename
+    const sizeBefore = deps.firestore._data.size;
+    await categories.renameCategory('PlainA', 'PlainB');
+    expect(deps.firestore._data.size).toBe(sizeBefore);
+    expect(deps.firestore._data.has('categorySettings/test-user_plainb')).toBe(false);
+  });
 });

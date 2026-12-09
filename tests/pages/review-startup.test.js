@@ -11,7 +11,10 @@ const ideas = {
 const categories = { getPalette: vi.fn(async () => ({})), subscribe: vi.fn(() => () => {}) };
 
 vi.mock('../../src/lib/storage/active-storage.js', () => ({ getActiveStorage: () => ({ ideas, categories }) }));
-vi.mock('../../src/lib/app-shell.js', () => ({ initAppShell: vi.fn(async () => ({ user: { uid: 'u' }, demo: false })) }));
+vi.mock('../../src/lib/app-shell.js', () => ({
+  initAppShell: vi.fn(async () => ({ user: { uid: 'u' }, demo: false })),
+  onDomReady: (fn) => document.addEventListener('DOMContentLoaded', fn, { once: true }),
+}));
 vi.mock('../../src/js/comments.js', () => ({
   initComments: vi.fn(), attachThread: vi.fn(), toggleThread: vi.fn(),
   cleanupComments: vi.fn(), closeDetailPane: vi.fn(), openInDetailPane: vi.fn(),

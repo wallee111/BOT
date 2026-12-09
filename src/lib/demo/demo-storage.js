@@ -9,6 +9,7 @@ import {
 } from './seed-data.js';
 import { DEMO_STATE_PREFIX } from './demo-mode.js';
 import { extractTags } from '../utils.js';
+import { normalizeCanvasLayout } from '../storage/domains/canvas.js';
 
 let instance = null;
 
@@ -78,14 +79,17 @@ function createMemoryStore(initialItems, { sortFn, persistKey } = {}) {
 
   function save(item) {
     const idx = items.findIndex((i) => i.id === item.id);
+    let savedItem;
     if (idx >= 0) {
-      items[idx] = { ...items[idx], ...item };
+      savedItem = { ...items[idx], ...item };
+      items[idx] = savedItem;
     } else {
-      items.push({ ...item, id: item.id || 'demo-' + Date.now() });
+      savedItem = { ...item, id: item.id || 'demo-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) };
+      items.push(savedItem);
     }
     items = sorted([...items]);
     notify();
-    return Promise.resolve(item);
+    return Promise.resolve(savedItem);
   }
 
   function update(id, fields) {
@@ -130,6 +134,9 @@ function createDemoIdeas() {
   function updatePriority(id, priority) {
     return store.update(id, { priority });
   }
+  function setPromotedNoteId(id, noteId = '') {
+    return store.update(id, { promotedToNoteId: typeof noteId === 'string' ? noteId : '' });
+  }
   function deleteIdea(id) {
     return store.delete(id);
   }
@@ -154,6 +161,7 @@ function createDemoIdeas() {
     setCategories,
     updateText,
     updatePriority,
+    setPromotedNoteId,
     delete: deleteIdea,
     deleteIdea,
     getUniqueCategories,
@@ -230,7 +238,9 @@ function createDemoCategories() {
 }
 
 function createDemoCanvas() {
-  let layout = JSON.parse(JSON.stringify(loadDemoState('canvas', SEED_CANVAS_LAYOUT, isLayout)));
+  let layout = normalizeCanvasLayout(
+    JSON.parse(JSON.stringify(loadDemoState('canvas', SEED_CANVAS_LAYOUT, isLayout)))
+  );
   const listeners = new Set();
 
   function notify() {
@@ -248,12 +258,64 @@ function createDemoCanvas() {
   }
 
   function save(newLayout) {
-    layout = JSON.parse(JSON.stringify(newLayout));
+    layout = normalizeCanvasLayout(JSON.parse(JSON.stringify(newLayout)));
     saveDemoState('canvas', layout);
     return Promise.resolve();
   }
 
-  return { load, save, subscribe };
+  async function renameCategoryCard(currentName, nextName) {
+    const current = (currentName || '').trim();
+    const next = (nextName || '').trim();
+    if (!current || !next || current === next) return false;
+    const currentLower = current.toLowerCase();
+    const nextLower = next.toLowerCase();
+    const hasMatch = layout.cards.some((c) => (c.categoryName || '').trim().toLowerCase() === currentLower);
+    if (!hasMatch) return false;
+    const nextAlreadyExists =
+      currentLower !== nextLower &&
+      layout.cards.some((c) => (c.categoryName || '').trim().toLowerCase() === nextLower);
+    const nextCards = nextAlreadyExists
+      ? layout.cards.filter((c) => (c.categoryName || '').trim().toLowerCase() !== currentLower)
+      : layout.cards.map((c) =>
+          (c.categoryName || '').trim().toLowerCase() === currentLower ? { ...c, categoryName: next } : c
+        );
+    await save({ ...layout, cards: nextCards });
+    notify();
+    return true;
+  }
+
+  async function pinNote(noteId, coords = {}) {
+    const cleanId = typeof noteId === 'string' ? noteId.trim() : '';
+    if (!cleanId) throw new Error('noteId is required');
+    const existing = layout.noteCards.find((n) => n.noteId === cleanId);
+    if (existing) return { added: false, card: { ...existing } };
+
+    const zoom = layout.viewport?.zoom || 1;
+    const snap20 = (v) => Math.round((Number(v) || 0) / 20) * 20;
+    const baseX = (-Number(layout.viewport?.panX || 0)) / zoom + 160 + (layout.noteCards.length % 6) * 40;
+    const baseY = (-Number(layout.viewport?.panY || 0)) / zoom + 120 + (layout.noteCards.length % 6) * 40;
+    const card = {
+      noteId: cleanId,
+      x: snap20(coords.x !== undefined ? coords.x : baseX),
+      y: snap20(coords.y !== undefined ? coords.y : baseY),
+      width: Number(coords.width) || 0,
+      bodyHeight: Number(coords.bodyHeight) || 0,
+    };
+    await save({ ...layout, noteCards: [...layout.noteCards, card] });
+    notify();
+    return { added: true, card };
+  }
+
+  async function unpinNote(noteId) {
+    const cleanId = typeof noteId === 'string' ? noteId.trim() : '';
+    if (!cleanId) return false;
+    if (!layout.noteCards.some((n) => n.noteId === cleanId)) return false;
+    await save({ ...layout, noteCards: layout.noteCards.filter((n) => n.noteId !== cleanId) });
+    notify();
+    return true;
+  }
+
+  return { load, save, subscribe, renameCategoryCard, pinNote, unpinNote };
 }
 
 function createDemoComments() {
@@ -311,6 +373,12 @@ function createDemoComments() {
     return [...(threads[ideaId] || [])];
   }
 
+  function getAll(ideaId) {
+    return Promise.resolve(
+      [...(threads[ideaId] || [])].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+    );
+  }
+
   function getCount(ideaId) {
     return (threads[ideaId] || []).length;
   }
@@ -319,7 +387,7 @@ function createDemoComments() {
     threads[ideaId] = [...notes];
   }
 
-  return { subscribe, add, delete: deleteNote, update, getCached, getCount, _seedCache };
+  return { subscribe, getAll, add, delete: deleteNote, update, getCached, getCount, _seedCache };
 }
 
 export function getDemoStorage() {
@@ -378,21 +446,31 @@ export function getDemoStorage() {
   categories.getIdeasForRename = () => ideas.getCached();
 
   // Like production renameCategory: rename the category on every idea that
-  // has it, then move the palette entry (color and visibility).
+  // has it, move the palette entry (color and visibility), and update canvas cards.
   const renamePaletteEntry = categories.renameCategory;
   categories.renameCategory = async (currentName, nextName) => {
     const current = (currentName || '').trim();
     const next = (nextName || '').trim();
     if (!current || !next || current === next) return { updatedIdeas: 0 };
+    const currentLower = current.toLowerCase();
     let updatedIdeas = 0;
     ideas.updateCache((items) => items.map((idea) => {
       const cats = idea.categories || (idea.category ? [idea.category] : []);
-      if (!cats.includes(current)) return idea;
+      if (!cats.some((c) => (c || '').trim().toLowerCase() === currentLower)) return idea;
       updatedIdeas += 1;
-      const updated = [...new Set(cats.map((c) => (c === current ? next : c)))];
+      const seen = new Set();
+      const updated = [];
+      for (const c of cats) {
+        const mapped = (c || '').trim().toLowerCase() === currentLower ? next : (c || '').trim();
+        if (mapped && !seen.has(mapped.toLowerCase())) {
+          seen.add(mapped.toLowerCase());
+          updated.push(mapped);
+        }
+      }
       return { ...idea, categories: updated, category: updated[0] || '' };
     }));
     await renamePaletteEntry(current, next);
+    await canvas.renameCategoryCard(current, next);
     return { updatedIdeas };
   };
 

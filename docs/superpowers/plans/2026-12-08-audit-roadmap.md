@@ -14,10 +14,10 @@
 
 | Phase | Plan | Status | Size |
 | :--- | :--- | :--- | :--- |
-| 0 — Commit the open `phase-1-data-layer` work | Phase 1 plan, Task 0 | Ready | 4 commits |
-| 1 — Stabilize data and demo bugs | [2026-12-08-audit-phase-1-stabilize.md](./2026-12-08-audit-phase-1-stabilize.md) | **Ready** | 10 tasks, about 13 commits |
-| 2 — Hygiene, bundle size, tests | [2026-12-08-audit-phase-2-hygiene.md](./2026-12-08-audit-phase-2-hygiene.md) | **Done except Tasks 14 and 15** (branch `phase-2-hygiene`; Task 14 needs Java, Task 15 waits for PR #6) | 16 tasks, 27 commits |
-| 3 — Product and iOS upgrades | Needs a design (brainstorming) first | Outline below | 4 features |
+| 0 — Commit the open `phase-1-data-layer` work | Phase 1 plan, Task 0 | **Done** (merged to local `main`) | 4 commits |
+| 1 — Stabilize data and demo bugs | [2026-12-08-audit-phase-1-stabilize.md](./2026-12-08-audit-phase-1-stabilize.md) | **Done** (merged to local `main`) | 10 tasks |
+| 2 — Hygiene, bundle size, tests | [2026-12-08-audit-phase-2-hygiene.md](./2026-12-08-audit-phase-2-hygiene.md) | **Done** (Tasks 14 & 15 completed in Phase 3 Tasks 0.3 & 0.4) | 16 tasks |
+| 3 — Product and iOS upgrades | [2026-12-08-audit-phase-3-product-ios.md](./2026-12-08-audit-phase-3-product-ios.md) ([spec](../specs/2026-12-08-phase-3-product-ios-design.md)) | **Done** (branch `phase-3-product-ios`; manual Firebase/Apple Console & deploy steps pending Will) | 19 tasks across Tracks 0, A, B, C, D |
 
 ## Findings added during verification (not in the report)
 

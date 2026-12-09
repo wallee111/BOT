@@ -75,4 +75,26 @@ describe('createCommentsStore', () => {
     await comments.update('idea-1', 'n1', 'new text');
     expect(comments.getCached('idea-1')[0].text).toBe('new text');
   });
+
+  it('getAll fetches comments ordered by createdAt asc, updates cache, and falls back to cache on error', async () => {
+    deps.firestore._seed('ideas/idea-1/comments', 'c2', {
+      text: 'Second',
+      userId: 'test-user',
+      createdAt: deps.firestore.Timestamp.fromMillis(2000),
+    });
+    deps.firestore._seed('ideas/idea-1/comments', 'c1', {
+      text: 'First',
+      userId: 'test-user',
+      createdAt: deps.firestore.Timestamp.fromMillis(1000),
+    });
+
+    const fetched = await comments.getAll('idea-1');
+    expect(fetched.map((c) => c.id)).toEqual(['c1', 'c2']);
+    expect(fetched[0].createdAt).toBe(1000);
+    expect(comments.getCached('idea-1').map((c) => c.id)).toEqual(['c1', 'c2']);
+
+    deps.firestore.getDocs = vi.fn().mockRejectedValue(new Error('offline'));
+    const fallback = await comments.getAll('idea-1');
+    expect(fallback.map((c) => c.id)).toEqual(['c1', 'c2']);
+  });
 });

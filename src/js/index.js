@@ -2,16 +2,20 @@ import "../styles/main.css";
 import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
-const { ideas, categories } = getActiveStorage();
+const storage = getActiveStorage();
+const { ideas, categories } = storage;
 import { escapeHtml, extractTags, formatTextContent } from '../lib/utils.js';
 import { auth } from '../lib/auth.js';
-import { initAppShell } from '../lib/app-shell.js';
+import { initAppShell, onDomReady } from '../lib/app-shell.js';
 import { initComments, attachThread, toggleThread, cleanupComments } from './comments.js';
 import { showToast } from '../lib/toast.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
 import { initSwipeGestures } from './idea-bubble.js';
 import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } from '../lib/idea-bubble.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
+import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
+import { attachPromoteAction } from '../lib/idea-promotion.js';
+import { hapticImpact, hapticSelection } from '../lib/haptics.js';
 
 // --- Constants ---
 const CATEGORY_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -79,7 +83,17 @@ async function initialize() {
     const { user, demo } = await initAppShell({ page: 'index' });
     if (!demo && !user) return;
 
+    const deepLink = parseDeepLink(window.location.search);
+    if (deepLink.action === 'new-idea') {
+        consumeUrlParams(window, ['action']);
+        requestAnimationFrame(() => textInput?.focus());
+    }
+
     initComments();
+    attachPromoteAction(document, {
+        findIdea: (id) => state.allIdeas.find((i) => i.id === id),
+        storage,
+    });
 
     // To-do list archived 2026-10 — see src/js/todos.js to restore it.
 
@@ -107,7 +121,7 @@ async function initialize() {
     });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+onDomReady(() => {
     initialize().catch(console.error);
     initQuickCapture();
     initHiddenToggle();
@@ -694,6 +708,7 @@ document.addEventListener('click', (e) => {
     if (pinBtn) {
         const id = pinBtn.dataset.id;
         const isPinned = pinBtn.dataset.pinned === 'true';
+        hapticImpact('light');
         pinBtn.disabled = true;
         ideas.setPinned(id, !isPinned)
             .catch(err => console.error('Unable to pin', err))
@@ -721,6 +736,7 @@ document.addEventListener('click', (e) => {
         const currentIndex = PRIORITY_CYCLE.indexOf(currentPriority);
         const nextIndex = (currentIndex + 1) % PRIORITY_CYCLE.length;
         const nextPriority = PRIORITY_CYCLE[nextIndex];
+        hapticSelection();
 
         priorityDot.disabled = true;
         ideas.updatePriority(id, nextPriority)

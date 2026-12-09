@@ -17,7 +17,9 @@ service cloud.firestore {
     // categorySettings doc ids start with the owner's uid (`${uid}_${name}`).
     // Used where the doc does not exist yet, so resource.data is not available.
     function ownsScopedId(id) {
-      return isSignedIn() && id.matches(request.auth.uid + '_.*');
+      return isSignedIn()
+        && id.size() > request.auth.uid.size() + 1
+        && id[0:request.auth.uid.size() + 1] == request.auth.uid + '_';
     }
 
     // Rate limiting helper - prevent abuse
@@ -59,14 +61,16 @@ service cloud.firestore {
         && validArrayLength(request.resource.data.get('tags', []), 100)
         && isBoolean(request.resource.data.get('archived', false))
         && isBoolean(request.resource.data.get('hidden', false))
-        && isBoolean(request.resource.data.get('pinned', false));
+        && isBoolean(request.resource.data.get('pinned', false))
+        && validStringLength(request.resource.data.get('promotedToNoteId', ''), 128);
       allow read: if ownsResource(resource);
       allow delete: if ownsResource(resource);
       allow update: if ownsResource(resource)
         && request.resource.data.userId == resource.data.userId
         && validStringLength(request.resource.data.text, 10000)
         && validArrayLength(request.resource.data.get('categories', []), 50)
-        && validArrayLength(request.resource.data.get('tags', []), 100);
+        && validArrayLength(request.resource.data.get('tags', []), 100)
+        && validStringLength(request.resource.data.get('promotedToNoteId', ''), 128);
 
       // Thread notes (comments) - user who owns the parent idea can manage all notes
       match /comments/{commentId} {
@@ -108,13 +112,16 @@ service cloud.firestore {
         && userId == request.auth.uid
         && request.resource.data.userId == request.auth.uid
         && validArrayLength(request.resource.data.get('cards', []), 1000)
-        && validArrayLength(request.resource.data.get('headers', []), 100);
+        && validArrayLength(request.resource.data.get('headers', []), 100)
+        && validArrayLength(request.resource.data.get('noteCards', []), 500);
       allow read: if isSignedIn() && userId == request.auth.uid;
       allow delete: if isSignedIn() && userId == request.auth.uid;
       allow update: if isSignedIn()
         && userId == request.auth.uid
+        && (!request.resource.data.keys().hasAny(['userId']) || request.resource.data.userId == request.auth.uid)
         && validArrayLength(request.resource.data.get('cards', []), 1000)
-        && validArrayLength(request.resource.data.get('headers', []), 100);
+        && validArrayLength(request.resource.data.get('headers', []), 100)
+        && validArrayLength(request.resource.data.get('noteCards', []), 500);
     }
 
     match /notes/{noteId} {

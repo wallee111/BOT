@@ -12,11 +12,14 @@
 import { getCategoryAppearance, escapeHtml, extractTags, formatTextContent } from '../lib/utils.js';
 import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } from '../lib/idea-bubble.js';
 import { getActiveStorage } from '../lib/storage/active-storage.js';
-const { ideas } = getActiveStorage();
+const storage = getActiveStorage();
+const { ideas } = storage;
 import { initSwipeGestures, cleanupSwipeGestures } from './idea-bubble.js';
 import { updateNoteCount } from './comments.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
+import { attachPromoteAction } from '../lib/idea-promotion.js';
+import { hapticImpact, hapticSelection } from '../lib/haptics.js';
 
 const DEFAULT_WIDTH = 320;
 const MIN_WIDTH = 240;
@@ -31,8 +34,14 @@ export function createCardManager(surfaceEl, engine, options = {}) {
     const resizeStates = new WeakMap();
     let selectionManager = null;
     let focusedCard = null;
+    let latestIdeas = [];
+    let latestPalette = {};
     const LONG_PRESS_MS = 450;
     const LONG_PRESS_MOVE_TOLERANCE = 10;
+    const detachPromote = attachPromoteAction(surfaceEl, {
+        findIdea: (id) => ideas.getCached().find((i) => i.id === id),
+        storage,
+    });
 
     function focusCard(cardEl) {
         if (focusedCard === cardEl) return;
@@ -82,7 +91,9 @@ export function createCardManager(surfaceEl, engine, options = {}) {
 
     // ── Add Card ────────────────────────────────────────────────
 
-    function addCard(categoryName, x, y, ideas, palette, savedWidth, savedBodyHeight) {
+    function addCard(categoryName, x, y, ideasList, palette, savedWidth, savedBodyHeight) {
+        if (Array.isArray(ideasList)) latestIdeas = ideasList;
+        if (palette) latestPalette = palette;
         const el = document.createElement('div');
         el.className = 'canvas-card';
         el.dataset.category = categoryName;
@@ -124,7 +135,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
         }
 
         // Populate with full idea-bubbles
-        populateCardIdeas(el, categoryName, ideas, palette);
+        populateCardIdeas(el, categoryName, latestIdeas, latestPalette);
 
         // Remove button
         el.querySelector('.canvas-card__remove').addEventListener('click', (e) => {
@@ -286,7 +297,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
         }
 
         // Pre-seed fingerprint so the first updateAllCards call skips this card
-        const fingerprint = filtered.map(i => `${i.id}|${i.text}|${i.priority}|${i.pinned}`).join('\n');
+        const fingerprint = filtered.map(i => `${i.id}|${i.text}|${i.priority}|${i.pinned}|${i.promotedToNoteId || ''}`).join('\n');
         prevCardIdeas.set(categoryName, fingerprint);
     }
 
@@ -389,6 +400,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
                 const current = dot.dataset.priority || '';
                 const idx = PRIORITY_CYCLE.indexOf(current);
                 const next = PRIORITY_CYCLE[(idx + 1) % PRIORITY_CYCLE.length];
+                hapticSelection();
 
                 dot.dataset.priority = next;
                 dot.textContent = PRIORITY_BADGES[next] || '⚫';
@@ -420,6 +432,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
                 e.stopPropagation();
                 const btn = e.currentTarget;
                 const isPinned = btn.dataset.pinned === 'true';
+                hapticImpact('light');
                 btn.disabled = true;
                 try {
                     await ideas.setPinned(btn.dataset.id, !isPinned);
@@ -469,27 +482,57 @@ export function createCardManager(surfaceEl, engine, options = {}) {
 
     const prevCardIdeas = new Map(); // categoryName → serialized idea IDs + texts
 
-    function updateAllCards(ideas, palette) {
+    function updateAllCards(ideasList, palette) {
+        if (Array.isArray(ideasList)) latestIdeas = ideasList;
+        if (palette) latestPalette = palette;
         const cards = surfaceEl.querySelectorAll('.canvas-card');
         cards.forEach(cardEl => {
             const categoryName = cardEl.dataset.category;
             if (!categoryName) return;
 
+            if (cardEl.getAttribute('data-culled') === 'true') {
+                prevCardIdeas.delete(categoryName);
+                return;
+            }
+
             // Build a lightweight fingerprint of ideas for this card
             const lowerName = categoryName.trim().toLowerCase();
-            const relevant = ideas.filter(idea => {
+            const relevant = latestIdeas.filter(idea => {
                 if (idea.archived || idea.hidden) return false;
                 const cats = idea.categories || (idea.category ? [idea.category] : []);
                 return cats.some(c => c.trim().toLowerCase() === lowerName);
             });
-            const fingerprint = relevant.map(i => `${i.id}|${i.text}|${i.priority}|${i.pinned}`).join('\n');
+            const fingerprint = relevant.map(i => `${i.id}|${i.text}|${i.priority}|${i.pinned}|${i.promotedToNoteId || ''}`).join('\n');
 
             // Only re-render if ideas actually changed for this card
             if (prevCardIdeas.get(categoryName) === fingerprint) return;
             prevCardIdeas.set(categoryName, fingerprint);
 
-            populateCardIdeas(cardEl, categoryName, ideas, palette || {});
+            populateCardIdeas(cardEl, categoryName, latestIdeas, latestPalette || {});
         });
+    }
+
+    function dehydrateCard(cardEl) {
+        if (!cardEl || cardEl.getAttribute('data-culled') === 'true') return;
+        const measuredHeight = cardEl.offsetHeight || 220;
+        cardEl.dataset.culledHeight = String(measuredHeight);
+        cardEl.style.minHeight = `${measuredHeight}px`;
+        cleanupCardSwipe(cardEl);
+        const ideasContainer = cardEl.querySelector('.canvas-card__ideas');
+        if (ideasContainer) {
+            ideasContainer.innerHTML = '';
+        }
+        cardEl.setAttribute('data-culled', 'true');
+    }
+
+    function hydrateCard(cardEl) {
+        if (!cardEl || cardEl.getAttribute('data-culled') !== 'true') return;
+        cardEl.removeAttribute('data-culled');
+        cardEl.style.minHeight = '';
+        const categoryName = cardEl.dataset.category;
+        if (categoryName) {
+            populateCardIdeas(cardEl, categoryName, latestIdeas, latestPalette || {});
+        }
     }
 
     // ── Drag (header only, immediate — no hold delay) ───────────
@@ -589,6 +632,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
                 const pos = parseTranslate(cardEl);
                 const snapped = engine.snapToGrid(pos.x, pos.y);
                 cardEl.style.transform = `translate(${snapped.x}px, ${snapped.y}px)`;
+                hapticImpact('light');
 
                 try { headerEl.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
                 cardEl.classList.remove('is-dragging');
@@ -745,7 +789,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
                     showToast('Removed from selection', { timeout: 900 });
                 } else {
                     selectionManager.selectItem(cardEl);
-                    if (navigator.vibrate) navigator.vibrate(10);
+                    hapticSelection();
                     showToast('Selected for group move', { timeout: 900 });
                 }
             }, LONG_PRESS_MS);
@@ -774,6 +818,8 @@ export function createCardManager(surfaceEl, engine, options = {}) {
         unfocusCard,
         isFocused,
         getFocusedCard: () => focusedCard,
+        dehydrateCard,
+        hydrateCard,
         destroy,
     };
 }

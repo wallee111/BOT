@@ -7,6 +7,8 @@
  *   engine.destroy();
  */
 
+import { classifyWheelEvent, computeWheelZoom } from '../lib/canvas-wheel.js';
+
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3.0;
 const ZOOM_STEP = 0.1;
@@ -280,33 +282,72 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
         }
     }
 
-    // ── Zoom (wheel) ────────────────────────────────────────────
+    // ── Pan & Zoom (wheel / trackpad pinch + Safari gesture events) ──
 
     function onWheel(e) {
-        // Never zoom when mouse is over a canvas card — let native scroll handle it
-        if (e.target.closest('.canvas-card')) {
+        const decision = classifyWheelEvent(e);
+        if (decision.action === 'native-scroll') {
             return;
         }
 
         e.preventDefault();
-        options.onGestureStart?.();
 
-        // Reduce sensitivity: use smaller step for trackpad precision
-        const wheelZoomStep = ZOOM_STEP * 0.5; // 50% of button zoom for smoother wheel/trackpad zoom
-        const delta = e.deltaY > 0 ? -wheelZoomStep : wheelZoomStep;
-        const newZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, state.zoom + delta));
-        if (newZoom === state.zoom) return;
+        if (decision.action === 'pan') {
+            if (decision.dx === 0 && decision.dy === 0) return;
+            state.panX += decision.dx;
+            state.panY += decision.dy;
+            applyTransform();
+            return;
+        }
+
+        options.onGestureStart?.();
+        const rect = viewportEl.getBoundingClientRect();
+        const next = computeWheelZoom({
+            state,
+            deltaY: e.deltaY,
+            deltaMode: e.deltaMode,
+            clientX: e.clientX,
+            clientY: e.clientY,
+            viewportRect: rect,
+            zoomMin: ZOOM_MIN,
+            zoomMax: ZOOM_MAX,
+        });
+        if (next.zoom === state.zoom) return;
+
+        state.panX = next.panX;
+        state.panY = next.panY;
+        state.zoom = next.zoom;
+        applyTransform();
+    }
+
+    let safariGestureStartZoom = null;
+
+    function onSafariGestureStart(e) {
+        e.preventDefault();
+        options.onGestureStart?.();
+        safariGestureStartZoom = state.zoom;
+    }
+
+    function onSafariGestureChange(e) {
+        if (safariGestureStartZoom == null) return;
+        e.preventDefault();
+        const scaleFactor = Number(e.scale) || 1;
+        const nextZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, safariGestureStartZoom * scaleFactor));
+        if (nextZoom === state.zoom) return;
 
         const rect = viewportEl.getBoundingClientRect();
-        const cursorX = e.clientX - rect.left;
-        const cursorY = e.clientY - rect.top;
-
-        const scale = newZoom / state.zoom;
-        state.panX = cursorX - scale * (cursorX - state.panX);
-        state.panY = cursorY - scale * (cursorY - state.panY);
-        state.zoom = newZoom;
-
+        const cursorX = (typeof e.clientX === 'number' ? e.clientX : rect.left + rect.width / 2) - rect.left;
+        const cursorY = (typeof e.clientY === 'number' ? e.clientY : rect.top + rect.height / 2) - rect.top;
+        const ratio = nextZoom / state.zoom;
+        state.panX = cursorX - ratio * (cursorX - state.panX);
+        state.panY = cursorY - ratio * (cursorY - state.panY);
+        state.zoom = nextZoom;
         applyTransform();
+    }
+
+    function onSafariGestureEnd(e) {
+        e.preventDefault();
+        safariGestureStartZoom = null;
     }
 
     // ── Animated transitions ────────────────────────────────────
@@ -395,6 +436,9 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
     viewportEl.addEventListener('pointerup', onPointerUp);
     viewportEl.addEventListener('pointercancel', onPointerCancel);
     viewportEl.addEventListener('wheel', onWheel, { passive: false });
+    viewportEl.addEventListener('gesturestart', onSafariGestureStart, { passive: false });
+    viewportEl.addEventListener('gesturechange', onSafariGestureChange, { passive: false });
+    viewportEl.addEventListener('gestureend', onSafariGestureEnd, { passive: false });
 
     // Apply initial transform
     applyTransform();
@@ -405,6 +449,9 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
         viewportEl.removeEventListener('pointerup', onPointerUp);
         viewportEl.removeEventListener('pointercancel', onPointerCancel);
         viewportEl.removeEventListener('wheel', onWheel);
+        viewportEl.removeEventListener('gesturestart', onSafariGestureStart);
+        viewportEl.removeEventListener('gesturechange', onSafariGestureChange);
+        viewportEl.removeEventListener('gestureend', onSafariGestureEnd);
         document.removeEventListener('keydown', onKeyDown);
         document.removeEventListener('keyup', onKeyUp);
         if (animationId) cancelAnimationFrame(animationId);

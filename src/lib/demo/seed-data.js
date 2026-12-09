@@ -448,6 +448,9 @@ export const SEED_CANVAS_LAYOUT = {
     { id: 'demo-header-2', text: 'Growth',        x: 80, y: 600 },
     { id: 'demo-header-3', text: 'Everyday Life', x: 80, y: 1160 },
   ],
+  noteCards: [
+    { noteId: 'demo-note-3', x: 1160, y: 120, width: 340, bodyHeight: 320 },
+  ],
   viewport: { panX: 0, panY: 0, zoom: 1 },
 };
 

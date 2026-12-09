@@ -2,6 +2,7 @@
 @import "./md3-tokens.css";
 @import "./md3-typography.css";
 @import "./md3-components.css";
+@import "./command-palette.css";
 
 /* Tailwind CSS */
 @tailwind base;

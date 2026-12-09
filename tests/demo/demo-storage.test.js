@@ -72,6 +72,26 @@ describe('demo storage persistence', () => {
     expect(result).toEqual({ updatedIdeas: workCount });
   });
 
+  it('renameCategory in demo mode preserves visible: false and renames/deduplicates canvas cards', async () => {
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const demo = getDemoStorage();
+    await demo.categories.setVisibility('Work', false);
+    await demo.canvas.save({
+      cards: [
+        { categoryName: 'Work', x: 100, y: 200, width: 320, bodyHeight: 400 },
+        { categoryName: 'Life', x: 500, y: 200, width: 320, bodyHeight: 400 },
+      ],
+      headers: [],
+      viewport: { panX: 0, panY: 0, zoom: 1 },
+    });
+    await demo.categories.renameCategory('Work', 'Career');
+    expect((await demo.categories.getPalette()).Career?.visible).toBe(false);
+    expect((await demo.canvas.load()).cards.map(c => c.categoryName)).toEqual(['Career', 'Life']);
+
+    await demo.categories.renameCategory('Career', 'Life');
+    expect((await demo.canvas.load()).cards.map(c => c.categoryName)).toEqual(['Life']);
+  });
+
   it('resetDemo removes all demo state keys but keeps demo mode on', async () => {
     sessionStorage.setItem('bot_demo_v1:ideas', '[]');
     sessionStorage.setItem('bot_demo_mode', 'true');
@@ -90,5 +110,37 @@ describe('demo storage persistence', () => {
     injectDemoBanner();
     const button = document.querySelector('#demo-banner button');
     expect(button?.textContent).toBe('Reset demo');
+  });
+
+  it('supports comments.getAll, ideas.setPromotedNoteId, and returns generated id on pageNotes.save', async () => {
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const demo = getDemoStorage();
+    const idea = (await demo.ideas.getAll())[0];
+    await demo.comments.add(idea.id, 'Thread reply');
+    const thread = await demo.comments.getAll(idea.id);
+    expect(thread.some((c) => c.text === 'Thread reply')).toBe(true);
+
+    const savedNote = await demo.pageNotes.save({ title: 'From idea', content: '<p>Body</p>', folderId: null });
+    expect(savedNote.id).toBeTruthy();
+
+    await demo.ideas.setPromotedNoteId(idea.id, savedNote.id);
+    const refreshed = demo.ideas.getCached().find((i) => i.id === idea.id);
+    expect(refreshed.promotedToNoteId).toBe(savedNote.id);
+  });
+
+  it('seeds a pinned note in demo canvas layout and supports canvas.pinNote / canvas.unpinNote', async () => {
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const demo = getDemoStorage();
+    const initial = await demo.canvas.load();
+    expect(Array.isArray(initial.noteCards)).toBe(true);
+    expect(initial.noteCards.length).toBeGreaterThanOrEqual(1);
+
+    const pinned = await demo.canvas.pinNote('demo-note-2');
+    expect(pinned.added).toBe(true);
+    const dup = await demo.canvas.pinNote('demo-note-2');
+    expect(dup.added).toBe(false);
+
+    expect(await demo.canvas.unpinNote('demo-note-2')).toBe(true);
+    expect((await demo.canvas.load()).noteCards.some((n) => n.noteId === 'demo-note-2')).toBe(false);
   });
 });

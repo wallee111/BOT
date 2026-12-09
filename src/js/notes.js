@@ -5,14 +5,15 @@ import "../styles/notes.css";
 
 // ── Module imports ─────────────────────────────────────────────
 import { getActiveStorage } from '../lib/storage/active-storage.js';
-const { pageNotes, noteFolders } = getActiveStorage();
-import { initAppShell } from '../lib/app-shell.js';
+const { pageNotes, noteFolders, canvas } = getActiveStorage();
+import { initAppShell, onDomReady } from '../lib/app-shell.js';
 import { createSerialSaver } from '../lib/serial-saver.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { showPromptDialog } from '../lib/prompt-dialog.js';
 import { escapeHtml } from '../lib/utils.js';
 import { sanitizeNoteHtml, htmlToText } from '../lib/sanitize.js';
+import { parseDeepLink, consumeUrlParams, buildCanvasFocusUrl } from '../lib/deep-links.js';
 
 // ── DOM refs ───────────────────────────────────────────────────
 
@@ -32,6 +33,7 @@ const notesList           = document.getElementById('notesList');
 const notesEditorBackBtn  = document.getElementById('notesEditorBackBtn');
 const notesEditorFolder   = document.getElementById('notesEditorFolder');
 const notesEditorDate     = document.getElementById('notesEditorDate');
+const pinNoteToCanvasBtn  = document.getElementById('pinNoteToCanvasBtn');
 const moveNoteBtn         = document.getElementById('moveNoteBtn');
 const deleteNoteBtn       = document.getElementById('deleteNoteBtn');
 
@@ -936,6 +938,31 @@ function wireEvents() {
     // Delete note
     deleteNoteBtn.addEventListener('click', deleteCurrentNote);
 
+    // Pin note to Canvas
+    pinNoteToCanvasBtn?.addEventListener('click', async () => {
+        const noteId = state.activeNoteId;
+        if (!noteId) return;
+        flushPendingSave();
+        pinNoteToCanvasBtn.disabled = true;
+        try {
+            const { added } = await canvas.pinNote(noteId);
+            showToast(added ? 'Pinned to Canvas' : 'Already on Canvas', {
+                timeout: 5000,
+                action: {
+                    label: 'View on Canvas',
+                    onClick: () => {
+                        window.location.href = buildCanvasFocusUrl('note', noteId);
+                    },
+                },
+            });
+        } catch (err) {
+            console.error('[notes] pinNoteToCanvas error:', err);
+            showToast('Could not pin note to canvas', { tone: 'error' });
+        } finally {
+            pinNoteToCanvasBtn.disabled = false;
+        }
+    });
+
     // Move note button
     moveNoteBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1038,6 +1065,8 @@ async function init() {
     const { user, demo } = await initAppShell({ page: 'notes' });
     if (!demo && !user) return;
 
+    let pendingDeepLink = parseDeepLink(window.location.search);
+
     // Start with folders view on mobile
     setMobileView('folders');
 
@@ -1058,9 +1087,27 @@ async function init() {
         if (!noteSaver.isBusy()) {
             renderEditor();
         }
+
+        if (pendingDeepLink?.noteId) {
+            const matched = notes.find((n) => n.id === pendingDeepLink.noteId);
+            if (matched) {
+                const targetNoteId = pendingDeepLink.noteId;
+                pendingDeepLink = null;
+                state.activeFolderId = null;
+                renderFolders();
+                selectNote(targetNoteId);
+                consumeUrlParams(window, ['note']);
+            }
+        }
     });
 
     wireEvents();
+
+    if (pendingDeepLink?.action === 'new-note') {
+        pendingDeepLink = null;
+        consumeUrlParams(window, ['action']);
+        await createNote();
+    }
 }
 
 window.addEventListener('pagehide', flushPendingSave);
@@ -1068,4 +1115,4 @@ document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flushPendingSave();
 });
 
-document.addEventListener('DOMContentLoaded', init);
+onDomReady(init);
