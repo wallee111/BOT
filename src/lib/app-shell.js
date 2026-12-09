@@ -43,7 +43,11 @@ export function onDomReady(fn, doc = document) {
   if (doc.readyState === 'loading') {
     doc.addEventListener('DOMContentLoaded', fn, { once: true });
   } else {
-    fn();
+    // Module scripts run while readyState is 'interactive'. Calling fn now
+    // would run the page code before the rest of the page module has
+    // declared its constants (ReferenceError). A microtask runs fn just
+    // after the module's top-level code ends.
+    queueMicrotask(fn);
   }
 }
 

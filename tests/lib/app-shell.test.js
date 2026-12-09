@@ -94,12 +94,21 @@ describe('initAppShell', () => {
 });
 
 describe('onDomReady', () => {
-  it('calls fn immediately when document is already parsed', () => {
-    const fn = vi.fn();
-    const fakeDoc = { readyState: 'complete', addEventListener: vi.fn() };
-    onDomReady(fn, fakeDoc);
-    expect(fn).toHaveBeenCalledTimes(1);
-    expect(fakeDoc.addEventListener).not.toHaveBeenCalled();
+  it('runs fn after the calling page module finishes its top-level code when the document is parsed', async () => {
+    // Module scripts run while readyState is 'interactive'. A page calls
+    // onDomReady() and declares more constants below it, which fn uses.
+    for (const readyState of ['interactive', 'complete']) {
+      const fakeDoc = { readyState, addEventListener: vi.fn() };
+      let seen;
+      (() => {
+        onDomReady(() => { seen = later; }, fakeDoc);
+        const later = 'ready';
+      })();
+      expect(seen, readyState).toBeUndefined();
+      await Promise.resolve();
+      expect(seen, readyState).toBe('ready');
+      expect(fakeDoc.addEventListener).not.toHaveBeenCalled();
+    }
   });
 
   it('waits for DOMContentLoaded when document is still loading', () => {
