@@ -3,7 +3,8 @@ import "../styles/style.v1.css";
 import "../styles/canvas.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
-const { ideas, categories, canvas } = getActiveStorage();
+const storage = getActiveStorage();
+const { ideas, categories, canvas } = storage;
 import { getCategoryAppearance, escapeHtml } from '../lib/utils.js';
 import { auth } from '../lib/auth.js';
 import { initAppShell, onDomReady } from '../lib/app-shell.js';
@@ -15,6 +16,7 @@ import { createSelectionManager } from './canvas-selection.js';
 import { initComments, attachThread, openThread, closeThread } from './comments.js';
 import { createOverlayDragController } from './canvas-overlay-drag.js';
 import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
+import { attachPromoteAction } from '../lib/idea-promotion.js';
 
 // ── DOM refs ────────────────────────────────────────────────────
 
@@ -552,6 +554,12 @@ function applyCanvasFocusDeepLink(canvasFocus) {
 function initThreadPanel() {
     // Close panel button
     threadPanelClose?.addEventListener('click', closeThreadPanel);
+    if (threadPanel) {
+        attachPromoteAction(threadPanel, {
+            findIdea: (id) => allIdeas.find((i) => i.id === id),
+            storage,
+        });
+    }
 
     // Delegated click on thread icons inside canvas cards
     surfaceEl.addEventListener('click', (e) => {
@@ -612,7 +620,17 @@ function openThreadPanel(ideaId, triggerEl) {
     // Idea preview
     const preview = document.createElement('div');
     preview.className = 'canvas-thread-panel__preview';
-    preview.innerHTML = `<p class="canvas-thread-panel__idea-text">${escapeHtml(idea.text)}</p>`;
+    const isPromoted = Boolean((idea.promotedToNoteId || '').trim());
+    const promoteLabel = isPromoted ? 'Open promoted note' : 'Promote to note';
+    const promoteAttr = isPromoted ? ` data-promoted-note-id="${escapeHtml(idea.promotedToNoteId.trim())}"` : '';
+    preview.innerHTML = `
+        <p class="canvas-thread-panel__idea-text">${escapeHtml(idea.text)}</p>
+        <div class="idea-actions" style="margin-top: 0.5rem;">
+            <button type="button" class="idea-promote${isPromoted ? ' is-active' : ''}" data-promote-id="${escapeHtml(String(idea.id))}"${promoteAttr} title="${promoteLabel}" aria-label="${promoteLabel}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="M15 3h6v6M21 3l-8.5 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            </button>
+        </div>
+    `;
     threadPanelBody.appendChild(preview);
 
     // Comments container (attachThread will add the thread UI here)

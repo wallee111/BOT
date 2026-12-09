@@ -2,7 +2,8 @@ import "../styles/main.css";
 import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
-const { ideas, categories } = getActiveStorage();
+const storage = getActiveStorage();
+const { ideas, categories } = storage;
 import { escapeHtml, extractTags, formatTextContent } from '../lib/utils.js';
 import { auth } from '../lib/auth.js';
 import { initAppShell, onDomReady } from '../lib/app-shell.js';
@@ -13,6 +14,7 @@ import { initSwipeGestures } from './idea-bubble.js';
 import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } from '../lib/idea-bubble.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
+import { attachPromoteAction } from '../lib/idea-promotion.js';
 
 // --- Constants ---
 const CATEGORY_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -87,6 +89,10 @@ async function initialize() {
     }
 
     initComments();
+    attachPromoteAction(document, {
+        findIdea: (id) => state.allIdeas.find((i) => i.id === id),
+        storage,
+    });
 
     // To-do list archived 2026-10 — see src/js/todos.js to restore it.
 

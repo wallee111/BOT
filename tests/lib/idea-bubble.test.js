@@ -51,6 +51,21 @@ describe('renderIdeaBubble', () => {
     const el = renderIdeaBubble(idea(), { palette, variant: 'feed', hiddenView: true });
     expect(el.querySelector('.idea-hide').dataset.action).toBe('unhide');
   });
+
+  it('renders the promote-to-note action button and marks it active when promotedToNoteId is set', () => {
+    const unpromoted = renderIdeaBubble(idea({ promotedToNoteId: '' }), { palette, variant: 'feed' });
+    const btn = unpromoted.querySelector('.idea-promote');
+    expect(btn).not.toBeNull();
+    expect(btn.dataset.promoteId).toBe('i1');
+    expect(btn.classList.contains('is-active')).toBe(false);
+    expect(btn.getAttribute('aria-label')).toBe('Promote to note');
+
+    const promoted = renderIdeaBubble(idea({ promotedToNoteId: 'note-42' }), { palette, variant: 'review' });
+    const activeBtn = promoted.querySelector('.idea-promote');
+    expect(activeBtn.classList.contains('is-active')).toBe(true);
+    expect(activeBtn.dataset.promotedNoteId).toBe('note-42');
+    expect(activeBtn.getAttribute('aria-label')).toBe('Open promoted note');
+  });
 });
 
 describe('openInlineEditor', () => {

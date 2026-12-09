@@ -12,11 +12,13 @@
 import { getCategoryAppearance, escapeHtml, extractTags, formatTextContent } from '../lib/utils.js';
 import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } from '../lib/idea-bubble.js';
 import { getActiveStorage } from '../lib/storage/active-storage.js';
-const { ideas } = getActiveStorage();
+const storage = getActiveStorage();
+const { ideas } = storage;
 import { initSwipeGestures, cleanupSwipeGestures } from './idea-bubble.js';
 import { updateNoteCount } from './comments.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
+import { attachPromoteAction } from '../lib/idea-promotion.js';
 
 const DEFAULT_WIDTH = 320;
 const MIN_WIDTH = 240;
@@ -33,6 +35,10 @@ export function createCardManager(surfaceEl, engine, options = {}) {
     let focusedCard = null;
     const LONG_PRESS_MS = 450;
     const LONG_PRESS_MOVE_TOLERANCE = 10;
+    const detachPromote = attachPromoteAction(surfaceEl, {
+        findIdea: (id) => ideas.getCached().find((i) => i.id === id),
+        storage,
+    });
 
     function focusCard(cardEl) {
         if (focusedCard === cardEl) return;
@@ -286,7 +292,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
         }
 
         // Pre-seed fingerprint so the first updateAllCards call skips this card
-        const fingerprint = filtered.map(i => `${i.id}|${i.text}|${i.priority}|${i.pinned}`).join('\n');
+        const fingerprint = filtered.map(i => `${i.id}|${i.text}|${i.priority}|${i.pinned}|${i.promotedToNoteId || ''}`).join('\n');
         prevCardIdeas.set(categoryName, fingerprint);
     }
 
@@ -482,7 +488,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
                 const cats = idea.categories || (idea.category ? [idea.category] : []);
                 return cats.some(c => c.trim().toLowerCase() === lowerName);
             });
-            const fingerprint = relevant.map(i => `${i.id}|${i.text}|${i.priority}|${i.pinned}`).join('\n');
+            const fingerprint = relevant.map(i => `${i.id}|${i.text}|${i.priority}|${i.pinned}|${i.promotedToNoteId || ''}`).join('\n');
 
             // Only re-render if ideas actually changed for this card
             if (prevCardIdeas.get(categoryName) === fingerprint) return;

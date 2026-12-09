@@ -143,3 +143,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — test(rules): cover every collection's Firestore security rules in the emulator — audit ref: Roadmap P2.4 (Phase 2 Task 14 carryover)
 - 2026-12-08 — feat(nav): add cross-page URL deep-link parser and handlers for Capture, Review, Notes, and Canvas — audit ref: Roadmap P3.1 & P3.2
 - 2026-12-08 — feat(storage): add comments.getAll and ideas.setPromotedNoteId for note promotion — audit ref: Roadmap P3.1
+- 2026-12-08 — feat(notes): promote ideas and their thread comments into rich notes — audit ref: Roadmap P3.1

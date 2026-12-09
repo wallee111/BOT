@@ -3,13 +3,15 @@ import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { initAppShell, onDomReady } from '../lib/app-shell.js';
 import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } from '../lib/idea-bubble.js';
-const { ideas, categories } = getActiveStorage();
+const storage = getActiveStorage();
+const { ideas, categories } = storage;
 import { normalizeCategories, extractTags } from '../lib/utils.js';
 import { initComments, attachThread, toggleThread, cleanupComments, closeDetailPane, openInDetailPane } from './comments.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
+import { attachPromoteAction } from '../lib/idea-promotion.js';
 
 // Priority constants
 
@@ -792,6 +794,10 @@ onDomReady(async () => {
 
     // Initialize thread notes module
     initComments();
+    attachPromoteAction(document, {
+        findIdea: (id) => ideasCache.find((i) => i.id === id),
+        storage,
+    });
 
     try {
         // Restore category filter selection unless overridden by deep link

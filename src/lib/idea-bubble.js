@@ -14,6 +14,7 @@ export const PRIORITY_BADGES = {
 
 const PIN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l3.5 3.5h-2v6l2.5 2.5v1.5l-4-2.3-4 2.3v-1.5L10.5 13V7H8.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"></path></svg>';
 const THREAD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-4.5L12 21l-2.5-3.5H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8.5 9.5h7M8.5 13h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>';
+const PROMOTE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="M15 3h6v6M21 3l-8.5 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>';
 
 export function priorityTitle(priority = '') {
     return priority
@@ -88,6 +89,10 @@ export function renderIdeaBubble(idea, { palette = {}, variant, hiddenView = fal
     const priority = idea.priority || '';
     const title = priorityTitle(priority);
     const pinned = Boolean(idea.pinned);
+    const promotedNoteId = typeof idea.promotedToNoteId === 'string' ? idea.promotedToNoteId.trim() : '';
+    const isPromoted = Boolean(promotedNoteId);
+    const promoteLabel = isPromoted ? 'Open promoted note' : 'Promote to note';
+    const promoteAttr = isPromoted ? ` data-promoted-note-id="${escapeHtml(promotedNoteId)}"` : '';
     const editable = variant !== 'canvas';
     const addButton = editable
         ? `<button type="button" class="category-add-btn" data-category-add-trigger="${id}" aria-label="Add category" aria-haspopup="dialog"><span aria-hidden="true">+</span></button>`
@@ -114,6 +119,7 @@ export function renderIdeaBubble(idea, { palette = {}, variant, hiddenView = fal
                 <div class="idea-actions">
                     <button type="button" class="idea-pin${pinned ? ' is-active' : ''}" data-id="${id}" data-pinned="${pinned}" aria-pressed="${pinned}" aria-label="${pinned ? 'Unpin idea' : 'Pin idea'}">${PIN_ICON}</button>
                     <button type="button" class="idea-thread" data-thread-id="${id}" aria-label="Comments">${THREAD_ICON}</button>
+                    <button type="button" class="idea-promote${isPromoted ? ' is-active' : ''}" data-promote-id="${id}"${promoteAttr} title="${promoteLabel}" aria-label="${promoteLabel}">${PROMOTE_ICON}</button>
                 </div>
                 ${hideButton}
             </div>
