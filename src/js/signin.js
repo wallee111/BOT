@@ -1,13 +1,13 @@
 import "../styles/signin.css";
 import "../styles/main.css";
 import "../styles/style.v1.css";
-import { signInWithGoogle, getCurrentUser } from '../lib/auth.js';
+import { signInWithGoogle, signInWithApple, getCurrentUser } from '../lib/auth.js';
 import { showToast } from '../lib/toast.js';
 import { startDemo, exitDemo } from '../lib/demo/demo-mode.js';
 
-const signInButton = document.getElementById('googleSignInBtn');
+const googleButton = document.getElementById('googleSignInBtn');
+const appleButton = document.getElementById('appleSignInBtn');
 const statusMessage = document.getElementById('statusMessage');
-const signInLabel = signInButton?.querySelector('.btn-google__label');
 
 function showStatus(message, type = 'info') {
   if (!statusMessage) return;
@@ -52,11 +52,12 @@ function showUnauthorizedDomainHelp(hostname, message) {
     details.style.marginTop = '8px';
     const label = document.createElement('div');
     label.style.marginBottom = '6px';
-    label.textContent = 'Add this domain in Firebase Console → Authentication → Settings → Authorized domains:';
+    label.textContent =
+      'Add this domain in Firebase Console → Authentication → Settings → Authorized domains:';
     const code = document.createElement('code');
     code.textContent = hostname;
     code.style.padding = '2px 6px';
-    code.style.background = '#f1f3f5';
+    code.style.background = 'rgba(255,255,255,0.12)';
     code.style.borderRadius = '4px';
     code.style.marginRight = '8px';
     const btn = document.createElement('button');
@@ -65,14 +66,14 @@ function showUnauthorizedDomainHelp(hostname, message) {
     btn.style.marginLeft = '6px';
     btn.style.padding = '4px 8px';
     btn.style.borderRadius = '6px';
-    btn.style.border = '1px solid #ddd';
-    btn.style.background = '#fff';
+    btn.style.border = '1px solid currentColor';
+    btn.style.background = 'transparent';
     btn.style.cursor = 'pointer';
     btn.addEventListener('click', async () => {
       try {
         await copyToClipboard(hostname);
         showToast('Domain copied to clipboard');
-      } catch (_e) {
+      } catch {
         showToast('Unable to copy. Please copy manually.', { tone: 'error' });
       }
     });
@@ -85,84 +86,110 @@ function showUnauthorizedDomainHelp(hostname, message) {
   }
 }
 
-// Non-blocking: check for existing session in the background.
-// The sign-in button is interactive immediately — no waiting on network calls.
-getCurrentUser().then((user) => {
-  if (user) {
-    // A real session wins over a demo session in the same tab.
+function isUserCancelledAuth(error) {
+  const code = String(error?.code || '');
+  const msg = String(error?.message || '').toLowerCase();
+  return (
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/cancelled-popup-request' ||
+    code === '1001' ||
+    msg.includes('canceled') ||
+    msg.includes('cancelled') ||
+    msg.includes('user canceled')
+  );
+}
+
+function setButtonsBusy(busy, activeBtn, busyText, idleText) {
+  if (googleButton) googleButton.disabled = busy;
+  if (appleButton) appleButton.disabled = busy;
+  const labelEl = activeBtn?.querySelector('.oauth-btn__label');
+  const nextText = busy ? busyText : idleText;
+  if (labelEl) {
+    labelEl.textContent = nextText;
+  } else if (activeBtn) {
+    activeBtn.textContent = nextText;
+  }
+}
+
+async function handleOAuthClick({ button, providerName, idleText, signInFn }) {
+  if (!button) return;
+  clearStatus();
+  setButtonsBusy(true, button, 'Signing in…', idleText);
+  try {
+    await signInFn();
     exitDemo();
     window.location.href = 'index.html';
+  } catch (error) {
+    if (isUserCancelledAuth(error)) {
+      setButtonsBusy(false, button, 'Signing in…', idleText);
+      return;
+    }
+    console.error(`[signin] ${providerName} sign-in failed`, error);
+    let message = `Unable to sign in with ${providerName}. Please try again.`;
+    const code = error?.code || '';
+    switch (code) {
+      case 'auth/popup-blocked':
+        message = 'Pop-up blocked. Allow pop-ups for this site and try again.';
+        break;
+      case 'auth/network-request-failed':
+        message = 'Network error. Check your connection and try again.';
+        break;
+      case 'auth/unauthorized-domain':
+        message = 'This domain isn’t authorized for sign-in.';
+        break;
+      case 'auth/operation-not-allowed':
+        message = `${providerName} sign-in isn’t enabled in Firebase Authentication yet.`;
+        break;
+      case 'auth/account-exists-with-different-credential':
+        message = 'An account already exists with the same email using another sign-in provider.';
+        break;
+      case 'auth/internal-error':
+      case 'auth/cookie-policy-rejected':
+        message = 'Sign-in failed. Allow third-party cookies or try again.';
+        break;
+      case 'auth/invalid-api-key':
+      case 'auth/invalid-credential':
+        message = 'Configuration error. Please refresh and try again.';
+        break;
+    }
+    if (code === 'auth/unauthorized-domain') {
+      showUnauthorizedDomainHelp(window.location.hostname, message);
+    } else {
+      showStatus(message, 'error');
+    }
+    showToast(message, { tone: 'error' });
+    setButtonsBusy(false, button, 'Signing in…', idleText);
   }
-}).catch((error) => {
-  console.error('[signin] Background auth check error:', error);
-});
-
-const tryDemoBtn = document.getElementById('tryDemoBtn');
-if (tryDemoBtn) {
-  tryDemoBtn.addEventListener('click', () => startDemo());
 }
 
-if (signInButton) {
-  signInButton.addEventListener('click', async () => {
-    console.log('[signin] Sign in button clicked');
-    clearStatus();
-    signInButton.disabled = true;
-    if (signInLabel) {
-      signInLabel.textContent = 'Signing in...';
-    } else {
-      signInButton.textContent = 'Signing in...';
-    }
-    try {
-      console.log('[signin] Calling signInWithGoogle()');
-      await signInWithGoogle();
-      console.log('[signin] signInWithGoogle returned, redirecting to index.html');
+// Non-blocking background check for an existing signed-in user
+getCurrentUser()
+  .then((user) => {
+    if (user) {
       exitDemo();
       window.location.href = 'index.html';
-    } catch (error) {
-      console.error('[signin] Google sign-in failed', error);
-      let message = 'Unable to sign in. Please try again.';
-      const code = error?.code || '';
-      switch (code) {
-        case 'auth/popup-closed-by-user':
-          message = 'Popup closed before completing sign in. Please try again.';
-          break;
-        case 'auth/cancelled-popup-request':
-          message = 'Another sign-in attempt is in progress. Please try again.';
-          break;
-        case 'auth/popup-blocked':
-          message = 'Pop-up blocked. Allow pop-ups for this site and try again.';
-          break;
-        case 'auth/network-request-failed':
-          message = 'Network error. Check your connection and try again.';
-          break;
-        case 'auth/unauthorized-domain':
-          message = 'This domain isn’t authorized for sign-in.';
-          break;
-        case 'auth/operation-not-allowed':
-          message = 'Google sign-in isn’t enabled for this project.';
-          break;
-        case 'auth/internal-error':
-        case 'auth/cookie-policy-rejected':
-          message = 'Sign-in failed. If this persists, allow third-party cookies for accounts.google.com and try again.';
-          break;
-        case 'auth/invalid-api-key':
-        case 'auth/invalid-credential':
-          message = 'Configuration error. Please refresh and try again.';
-          break;
-      }
-      if (code === 'auth/unauthorized-domain') {
-        const hostname = window.location.hostname;
-        showUnauthorizedDomainHelp(hostname, message);
-      } else {
-        showStatus(message, 'error');
-      }
-      showToast(message, { tone: 'error' });
-      signInButton.disabled = false;
-      if (signInLabel) {
-        signInLabel.textContent = 'Continue with Google';
-      } else {
-        signInButton.textContent = 'Continue with Google';
-      }
     }
+  })
+  .catch((error) => {
+    console.error('[signin] Background auth check error:', error);
   });
-}
+
+document.getElementById('tryDemoBtn')?.addEventListener('click', () => startDemo());
+
+googleButton?.addEventListener('click', () =>
+  handleOAuthClick({
+    button: googleButton,
+    providerName: 'Google',
+    idleText: 'Continue with Google',
+    signInFn: signInWithGoogle,
+  })
+);
+
+appleButton?.addEventListener('click', () =>
+  handleOAuthClick({
+    button: appleButton,
+    providerName: 'Apple',
+    idleText: 'Continue with Apple',
+    signInFn: signInWithApple,
+  })
+);
