@@ -94,4 +94,15 @@ describe('createIdeasStore', () => {
     const result = await ideas.delete('i1');
     expect(result).toBe(true);
   });
+
+  it('setPromotedNoteId updates cache and persists promotedToNoteId on the idea doc', async () => {
+    deps.firestore._seed('ideas', 'i1', { text: 'promote me', userId: 'test-user' });
+    ideas._setCache([{ id: 'i1', text: 'promote me', userId: 'test-user', categories: [], category: '', tags: [], priority: '', createdAt: 1, archived: false, hidden: false, pinned: false, promotedToNoteId: '' }]);
+
+    await ideas.setPromotedNoteId('i1', 'note-99');
+
+    expect(ideas.getCached()[0].promotedToNoteId).toBe('note-99');
+    const snap = await deps.firestore.getDoc(deps.firestore.doc(deps.firestore.collection('ideas'), 'i1'));
+    expect(snap.data().promotedToNoteId).toBe('note-99');
+  });
 });

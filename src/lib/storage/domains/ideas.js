@@ -28,6 +28,7 @@ function normalizeIdeaObject(source = {}, fallbackId) {
     archived: Boolean(data.archived),
     hidden: Boolean(data.hidden),
     pinned: Boolean(data.pinned),
+    promotedToNoteId: typeof data.promotedToNoteId === 'string' ? data.promotedToNoteId : '',
   };
 }
 
@@ -104,6 +105,12 @@ export function createIdeasStore(deps, writer) {
   writer.register('updateIdeaPriority', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     await firestore.updateDoc(docRef, { priority: payload.priority });
+    perfMonitor.trackWrite(1);
+  });
+
+  writer.register('setIdeaPromotedNoteId', async (payload) => {
+    const docRef = firestore.doc(collectionRef, payload.id);
+    await firestore.updateDoc(docRef, { promotedToNoteId: payload.noteId });
     perfMonitor.trackWrite(1);
   });
 
@@ -279,6 +286,25 @@ export function createIdeasStore(deps, writer) {
     return true;
   }
 
+  async function setPromotedNoteId(id, noteId = '') {
+    const userId = await auth.getCurrentUserId();
+    if (!userId) throw new Error('User must be authenticated');
+
+    const normalizedNoteId = typeof noteId === 'string' ? noteId : '';
+    await writer.run({
+      type: 'setIdeaPromotedNoteId',
+      payload: { id, noteId: normalizedNoteId },
+      userId,
+      applyLocal: () => {
+        store.updateCache((items) =>
+          items.map((i) => (i.id === id ? { ...i, promotedToNoteId: normalizedNoteId } : i))
+        );
+      },
+    });
+
+    return true;
+  }
+
   async function deleteIdea(id) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
@@ -349,6 +375,7 @@ export function createIdeasStore(deps, writer) {
     setCategories,
     updateText,
     updatePriority,
+    setPromotedNoteId,
     delete: deleteIdea,
 
     // Queries

@@ -78,14 +78,17 @@ function createMemoryStore(initialItems, { sortFn, persistKey } = {}) {
 
   function save(item) {
     const idx = items.findIndex((i) => i.id === item.id);
+    let savedItem;
     if (idx >= 0) {
-      items[idx] = { ...items[idx], ...item };
+      savedItem = { ...items[idx], ...item };
+      items[idx] = savedItem;
     } else {
-      items.push({ ...item, id: item.id || 'demo-' + Date.now() });
+      savedItem = { ...item, id: item.id || 'demo-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6) };
+      items.push(savedItem);
     }
     items = sorted([...items]);
     notify();
-    return Promise.resolve(item);
+    return Promise.resolve(savedItem);
   }
 
   function update(id, fields) {
@@ -130,6 +133,9 @@ function createDemoIdeas() {
   function updatePriority(id, priority) {
     return store.update(id, { priority });
   }
+  function setPromotedNoteId(id, noteId = '') {
+    return store.update(id, { promotedToNoteId: typeof noteId === 'string' ? noteId : '' });
+  }
   function deleteIdea(id) {
     return store.delete(id);
   }
@@ -154,6 +160,7 @@ function createDemoIdeas() {
     setCategories,
     updateText,
     updatePriority,
+    setPromotedNoteId,
     delete: deleteIdea,
     deleteIdea,
     getUniqueCategories,
@@ -332,6 +339,12 @@ function createDemoComments() {
     return [...(threads[ideaId] || [])];
   }
 
+  function getAll(ideaId) {
+    return Promise.resolve(
+      [...(threads[ideaId] || [])].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0))
+    );
+  }
+
   function getCount(ideaId) {
     return (threads[ideaId] || []).length;
   }
@@ -340,7 +353,7 @@ function createDemoComments() {
     threads[ideaId] = [...notes];
   }
 
-  return { subscribe, add, delete: deleteNote, update, getCached, getCount, _seedCache };
+  return { subscribe, getAll, add, delete: deleteNote, update, getCached, getCount, _seedCache };
 }
 
 export function getDemoStorage() {

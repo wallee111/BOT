@@ -61,14 +61,16 @@ service cloud.firestore {
         && validArrayLength(request.resource.data.get('tags', []), 100)
         && isBoolean(request.resource.data.get('archived', false))
         && isBoolean(request.resource.data.get('hidden', false))
-        && isBoolean(request.resource.data.get('pinned', false));
+        && isBoolean(request.resource.data.get('pinned', false))
+        && validStringLength(request.resource.data.get('promotedToNoteId', ''), 128);
       allow read: if ownsResource(resource);
       allow delete: if ownsResource(resource);
       allow update: if ownsResource(resource)
         && request.resource.data.userId == resource.data.userId
         && validStringLength(request.resource.data.text, 10000)
         && validArrayLength(request.resource.data.get('categories', []), 50)
-        && validArrayLength(request.resource.data.get('tags', []), 100);
+        && validArrayLength(request.resource.data.get('tags', []), 100)
+        && validStringLength(request.resource.data.get('promotedToNoteId', ''), 128);
 
       // Thread notes (comments) - user who owns the parent idea can manage all notes
       match /comments/{commentId} {

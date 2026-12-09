@@ -38,6 +38,34 @@ export function createCommentsStore(deps) {
     return getCacheForIdea(localStorage, ideaId);
   }
 
+  async function getAll(ideaId) {
+    if (!ideaId) return [];
+    try {
+      const userId = await auth.getCurrentUserId();
+      if (!userId) return getCached(ideaId);
+      const collRef = firestore.collection(collectionPath(ideaId));
+      const q = firestore.query(collRef, firestore.orderBy('createdAt', 'asc'));
+      const snapshot = await firestore.getDocs(q);
+      const notes = snapshot.docs
+        .map((doc) => {
+          const data = doc.data();
+          let createdAt = data.createdAt;
+          if (createdAt?.toMillis) createdAt = createdAt.toMillis();
+          return {
+            id: doc.id,
+            text: data.text ?? '',
+            userId: data.userId,
+            createdAt: createdAt ?? Date.now(),
+          };
+        })
+        .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      setCacheForIdea(localStorage, ideaId, notes);
+      return notes;
+    } catch {
+      return getCached(ideaId);
+    }
+  }
+
   function getCount(ideaId) {
     return getCacheForIdea(localStorage, ideaId).length;
   }
@@ -169,6 +197,7 @@ export function createCommentsStore(deps) {
 
   return {
     subscribe,
+    getAll,
     add,
     delete: deleteNote,
     update,

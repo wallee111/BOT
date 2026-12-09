@@ -63,7 +63,8 @@ describe('Firestore security rules', () => {
       );
 
       await assertSucceeds(getDoc(ref));
-      await assertSucceeds(updateDoc(ref, { text: 'Updated thought', pinned: false }));
+      await assertSucceeds(updateDoc(ref, { text: 'Updated thought', pinned: false, promotedToNoteId: 'note-123' }));
+      await assertFails(updateDoc(ref, { promotedToNoteId: 'n'.repeat(129) }));
       await assertSucceeds(deleteDoc(ref));
     });
 

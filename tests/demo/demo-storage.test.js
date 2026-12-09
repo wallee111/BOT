@@ -111,4 +111,20 @@ describe('demo storage persistence', () => {
     const button = document.querySelector('#demo-banner button');
     expect(button?.textContent).toBe('Reset demo');
   });
+
+  it('supports comments.getAll, ideas.setPromotedNoteId, and returns generated id on pageNotes.save', async () => {
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const demo = getDemoStorage();
+    const idea = (await demo.ideas.getAll())[0];
+    await demo.comments.add(idea.id, 'Thread reply');
+    const thread = await demo.comments.getAll(idea.id);
+    expect(thread.some((c) => c.text === 'Thread reply')).toBe(true);
+
+    const savedNote = await demo.pageNotes.save({ title: 'From idea', content: '<p>Body</p>', folderId: null });
+    expect(savedNote.id).toBeTruthy();
+
+    await demo.ideas.setPromotedNoteId(idea.id, savedNote.id);
+    const refreshed = demo.ideas.getCached().find((i) => i.id === idea.id);
+    expect(refreshed.promotedToNoteId).toBe(savedNote.id);
+  });
 });
