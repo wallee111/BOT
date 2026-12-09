@@ -33,6 +33,8 @@ export function createCardManager(surfaceEl, engine, options = {}) {
     const resizeStates = new WeakMap();
     let selectionManager = null;
     let focusedCard = null;
+    let latestIdeas = [];
+    let latestPalette = {};
     const LONG_PRESS_MS = 450;
     const LONG_PRESS_MOVE_TOLERANCE = 10;
     const detachPromote = attachPromoteAction(surfaceEl, {
@@ -88,7 +90,9 @@ export function createCardManager(surfaceEl, engine, options = {}) {
 
     // ── Add Card ────────────────────────────────────────────────
 
-    function addCard(categoryName, x, y, ideas, palette, savedWidth, savedBodyHeight) {
+    function addCard(categoryName, x, y, ideasList, palette, savedWidth, savedBodyHeight) {
+        if (Array.isArray(ideasList)) latestIdeas = ideasList;
+        if (palette) latestPalette = palette;
         const el = document.createElement('div');
         el.className = 'canvas-card';
         el.dataset.category = categoryName;
@@ -130,7 +134,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
         }
 
         // Populate with full idea-bubbles
-        populateCardIdeas(el, categoryName, ideas, palette);
+        populateCardIdeas(el, categoryName, latestIdeas, latestPalette);
 
         // Remove button
         el.querySelector('.canvas-card__remove').addEventListener('click', (e) => {
@@ -475,15 +479,22 @@ export function createCardManager(surfaceEl, engine, options = {}) {
 
     const prevCardIdeas = new Map(); // categoryName → serialized idea IDs + texts
 
-    function updateAllCards(ideas, palette) {
+    function updateAllCards(ideasList, palette) {
+        if (Array.isArray(ideasList)) latestIdeas = ideasList;
+        if (palette) latestPalette = palette;
         const cards = surfaceEl.querySelectorAll('.canvas-card');
         cards.forEach(cardEl => {
             const categoryName = cardEl.dataset.category;
             if (!categoryName) return;
 
+            if (cardEl.getAttribute('data-culled') === 'true') {
+                prevCardIdeas.delete(categoryName);
+                return;
+            }
+
             // Build a lightweight fingerprint of ideas for this card
             const lowerName = categoryName.trim().toLowerCase();
-            const relevant = ideas.filter(idea => {
+            const relevant = latestIdeas.filter(idea => {
                 if (idea.archived || idea.hidden) return false;
                 const cats = idea.categories || (idea.category ? [idea.category] : []);
                 return cats.some(c => c.trim().toLowerCase() === lowerName);
@@ -494,8 +505,31 @@ export function createCardManager(surfaceEl, engine, options = {}) {
             if (prevCardIdeas.get(categoryName) === fingerprint) return;
             prevCardIdeas.set(categoryName, fingerprint);
 
-            populateCardIdeas(cardEl, categoryName, ideas, palette || {});
+            populateCardIdeas(cardEl, categoryName, latestIdeas, latestPalette || {});
         });
+    }
+
+    function dehydrateCard(cardEl) {
+        if (!cardEl || cardEl.getAttribute('data-culled') === 'true') return;
+        const measuredHeight = cardEl.offsetHeight || 220;
+        cardEl.dataset.culledHeight = String(measuredHeight);
+        cardEl.style.minHeight = `${measuredHeight}px`;
+        cleanupCardSwipe(cardEl);
+        const ideasContainer = cardEl.querySelector('.canvas-card__ideas');
+        if (ideasContainer) {
+            ideasContainer.innerHTML = '';
+        }
+        cardEl.setAttribute('data-culled', 'true');
+    }
+
+    function hydrateCard(cardEl) {
+        if (!cardEl || cardEl.getAttribute('data-culled') !== 'true') return;
+        cardEl.removeAttribute('data-culled');
+        cardEl.style.minHeight = '';
+        const categoryName = cardEl.dataset.category;
+        if (categoryName) {
+            populateCardIdeas(cardEl, categoryName, latestIdeas, latestPalette || {});
+        }
     }
 
     // ── Drag (header only, immediate — no hold delay) ───────────
@@ -780,6 +814,8 @@ export function createCardManager(surfaceEl, engine, options = {}) {
         unfocusCard,
         isFocused,
         getFocusedCard: () => focusedCard,
+        dehydrateCard,
+        hydrateCard,
         destroy,
     };
 }

@@ -32,6 +32,7 @@ function toNotesMap(notesOrMap) {
 export function createNoteCardManager(surfaceEl, engine, options = {}) {
   const dragStates = new WeakMap();
   const prevFingerprints = new Map();
+  let latestNotesMap = new Map();
   let selectionManager = null;
   let focusedCard = null;
   const LONG_PRESS_MS = 450;
@@ -130,7 +131,8 @@ export function createNoteCardManager(surfaceEl, engine, options = {}) {
     if (!cleanId) return null;
 
     const notesMap = toNotesMap(notesSource);
-    const note = notesMap.get(cleanId) || null;
+    notesMap.forEach((v, k) => latestNotesMap.set(k, v));
+    const note = latestNotesMap.get(cleanId) || null;
 
     const el = document.createElement('div');
     el.className = 'canvas-note-card';
@@ -183,16 +185,41 @@ export function createNoteCardManager(surfaceEl, engine, options = {}) {
   }
 
   function updateAllNotes(notesArray) {
-    const notesMap = toNotesMap(notesArray);
+    latestNotesMap = toNotesMap(notesArray);
     surfaceEl.querySelectorAll('.canvas-note-card').forEach((cardEl) => {
       const noteId = cardEl.dataset.noteId;
       if (!noteId) return;
-      const note = notesMap.get(noteId) || null;
+      if (cardEl.getAttribute('data-culled') === 'true') {
+        prevFingerprints.delete(noteId);
+        return;
+      }
+      const note = latestNotesMap.get(noteId) || null;
       const fp = computeFingerprint(note);
       if (prevFingerprints.get(noteId) === fp) return;
       prevFingerprints.set(noteId, fp);
       renderCardInterior(cardEl, noteId, note, Number(cardEl.dataset.bodyHeight) || 0);
     });
+  }
+
+  function dehydrateCard(cardEl) {
+    if (!cardEl || cardEl.getAttribute('data-culled') === 'true') return;
+    const measuredHeight = cardEl.offsetHeight || 200;
+    cardEl.dataset.culledHeight = String(measuredHeight);
+    cardEl.style.minHeight = `${measuredHeight}px`;
+    const bodyEl = cardEl.querySelector('.canvas-note-card__body');
+    if (bodyEl) bodyEl.innerHTML = '';
+    cardEl.setAttribute('data-culled', 'true');
+  }
+
+  function hydrateCard(cardEl) {
+    if (!cardEl || cardEl.getAttribute('data-culled') !== 'true') return;
+    cardEl.removeAttribute('data-culled');
+    cardEl.style.minHeight = '';
+    const noteId = cardEl.dataset.noteId;
+    if (!noteId) return;
+    const note = latestNotesMap.get(noteId) || null;
+    renderCardInterior(cardEl, noteId, note, Number(cardEl.dataset.bodyHeight) || 0);
+    prevFingerprints.set(noteId, computeFingerprint(note));
   }
 
   function initNoteDrag(cardEl) {
@@ -395,6 +422,8 @@ export function createNoteCardManager(surfaceEl, engine, options = {}) {
     unfocusCard,
     isFocused: (el) => focusedCard === el,
     getFocusedCard: () => focusedCard,
+    dehydrateCard,
+    hydrateCard,
     setSelectionManager: (sm) => {
       selectionManager = sm;
     },

@@ -19,6 +19,7 @@ import { createOverlayDragController } from './canvas-overlay-drag.js';
 import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
 import { attachPromoteAction } from '../lib/idea-promotion.js';
 import { createCanvasKeyboardController } from '../lib/canvas-keyboard.js';
+import { createViewportCuller } from '../lib/canvas-culling.js';
 
 // ── DOM refs ────────────────────────────────────────────────────
 
@@ -53,6 +54,7 @@ let headerManager = null;
 let noteCardManager = null;
 let selectionMgr = null;
 let keyboardCtrl = null;
+let viewportCuller = null;
 let saveTimer = null;
 let activeThreadIdeaId = null;
 let threadPanelTrigger = null;
@@ -73,6 +75,7 @@ onDomReady(async () => {
         onViewportChange: ({ zoom }) => {
             zoomLevelDisplay.textContent = `${Math.round(zoom * 100)}%`;
             zoomLevelDisplay.setAttribute('aria-label', `Zoom level: ${Math.round(zoom * 100)}%`);
+            viewportCuller?.schedule();
             debouncedSave();
         },
         onGestureStart: () => {
@@ -177,6 +180,20 @@ onDomReady(async () => {
     headerManager.setSelectionManager(selectionMgr);
     noteCardManager.setSelectionManager(selectionMgr);
 
+    viewportCuller = createViewportCuller({
+        viewportEl,
+        surfaceEl,
+        engine,
+        dehydrate: (el) =>
+            el.classList.contains('canvas-note-card')
+                ? noteCardManager?.dehydrateCard(el)
+                : cardManager?.dehydrateCard(el),
+        hydrate: (el) =>
+            el.classList.contains('canvas-note-card')
+                ? noteCardManager?.hydrateCard(el)
+                : cardManager?.hydrateCard(el),
+    });
+
     keyboardCtrl = createCanvasKeyboardController({
         viewportEl,
         surfaceEl,
@@ -244,6 +261,7 @@ onDomReady(async () => {
         (layout.noteCards || []).forEach(nc => {
             noteCardManager.addNoteCard(nc.noteId, nc.x, nc.y, allNotes, nc.width, nc.bodyHeight);
         });
+        viewportCuller?.schedule();
         console.log('[canvas] Rendered cached layout instantly');
     }
     updateCanvasEmptyState();
@@ -297,8 +315,10 @@ onDomReady(async () => {
             noteCardManager.addNoteCard(nc.noteId, nc.x, nc.y, allNotes, nc.width, nc.bodyHeight);
         });
         updateCanvasEmptyState();
+        viewportCuller?.schedule();
     } else {
         noteCardManager.updateAllNotes(allNotes);
+        viewportCuller?.schedule();
     }
 
     categoryPalette = palette;
@@ -347,6 +367,7 @@ onDomReady(async () => {
             noteCardManager.addNoteCard(nc.noteId, nc.x, nc.y, allNotes, nc.width, nc.bodyHeight);
         });
         updateCanvasEmptyState();
+        viewportCuller?.schedule();
     });
 
     // 10. Real-time category settings listener — keeps palette current across devices.
@@ -355,12 +376,17 @@ onDomReady(async () => {
         cardManager.updateAllCards(allIdeas, categoryPalette);
     });
 
+    const onResize = () => viewportCuller?.schedule();
+    window.addEventListener('resize', onResize);
+
     window.addEventListener('beforeunload', () => {
         unsubscribe();
         unsubNotes();
         unsubLayout();
         unsubCategorySettings();
+        window.removeEventListener('resize', onResize);
         keyboardCtrl?.destroy();
+        viewportCuller?.destroy();
     });
 });
 
