@@ -13,6 +13,7 @@ import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { showPromptDialog } from '../lib/prompt-dialog.js';
 import { escapeHtml } from '../lib/utils.js';
 import { sanitizeNoteHtml, htmlToText } from '../lib/sanitize.js';
+import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
 
 // ── DOM refs ───────────────────────────────────────────────────
 
@@ -1038,6 +1039,8 @@ async function init() {
     const { user, demo } = await initAppShell({ page: 'notes' });
     if (!demo && !user) return;
 
+    let pendingDeepLink = parseDeepLink(window.location.search);
+
     // Start with folders view on mobile
     setMobileView('folders');
 
@@ -1058,9 +1061,27 @@ async function init() {
         if (!noteSaver.isBusy()) {
             renderEditor();
         }
+
+        if (pendingDeepLink?.noteId) {
+            const matched = notes.find((n) => n.id === pendingDeepLink.noteId);
+            if (matched) {
+                const targetNoteId = pendingDeepLink.noteId;
+                pendingDeepLink = null;
+                state.activeFolderId = null;
+                renderFolders();
+                selectNote(targetNoteId);
+                consumeUrlParams(window, ['note']);
+            }
+        }
     });
 
     wireEvents();
+
+    if (pendingDeepLink?.action === 'new-note') {
+        pendingDeepLink = null;
+        consumeUrlParams(window, ['action']);
+        await createNote();
+    }
 }
 
 window.addEventListener('pagehide', flushPendingSave);

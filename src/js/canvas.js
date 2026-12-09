@@ -14,6 +14,7 @@ import { createHeaderManager } from './canvas-headers.js';
 import { createSelectionManager } from './canvas-selection.js';
 import { initComments, attachThread, openThread, closeThread } from './comments.js';
 import { createOverlayDragController } from './canvas-overlay-drag.js';
+import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
 
 // ── DOM refs ────────────────────────────────────────────────────
 
@@ -203,6 +204,11 @@ onDomReady(async () => {
 
     // Firestore data loaded — safe to allow saves now
     layoutLoaded = true;
+
+    const deepLink = parseDeepLink(window.location.search);
+    if (deepLink.canvasFocus) {
+        applyCanvasFocusDeepLink(deepLink.canvasFocus);
+    }
 
     // 8. Real-time listeners as single source of truth
     const unsubscribe = ideas.subscribe((ideas) => {
@@ -499,6 +505,46 @@ function centerOnCard(cardEl, coords) {
     const targetPanY = (viewportRect.height / 2) - surfaceCenterY * zoom;
 
     engine.animateTo(targetPanX, targetPanY, zoom, 220);
+}
+
+function applyCanvasFocusDeepLink(canvasFocus) {
+    if (!canvasFocus) return;
+    const { kind, target } = canvasFocus;
+
+    if (kind === 'category') {
+        const cardData = layout.cards.find(
+            (c) => c.categoryName.toLowerCase() === target.toLowerCase()
+        );
+        if (cardData) {
+            const cardEl = surfaceEl.querySelector(
+                `.canvas-card[data-category="${CSS.escape(cardData.categoryName)}"]`
+            );
+            if (cardEl) {
+                cardManager?.focusCard?.(cardEl);
+                centerOnCard(cardEl, cardData);
+                cardEl.focus?.({ preventScroll: true });
+            }
+        }
+    } else if (kind === 'header') {
+        headerManager?.navigateToHeader?.(target);
+        const headerEl = surfaceEl.querySelector(
+            `.canvas-header[data-header-id="${CSS.escape(target)}"]`
+        );
+        headerEl?.focus?.({ preventScroll: true });
+    } else if (kind === 'note') {
+        const noteCard = (layout.noteCards || []).find((n) => n.noteId === target);
+        if (noteCard) {
+            const noteEl = surfaceEl.querySelector(
+                `.canvas-note-card[data-note-id="${CSS.escape(target)}"]`
+            );
+            if (noteEl) {
+                centerOnCard(noteEl, noteCard);
+                noteEl.focus?.({ preventScroll: true });
+            }
+        }
+    }
+
+    consumeUrlParams(window, ['focus']);
 }
 
 // ── Thread Panel ─────────────────────────────────────────────────

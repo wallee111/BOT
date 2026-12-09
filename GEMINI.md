@@ -141,3 +141,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — perf(storage): split demo and prod storage dynamically and avoid import-time Firestore boot — audit ref: Post-Phase-2 audit residual #3
 - 2026-12-08 — fix(api): align Cloud Functions idea/category schema with web app and add /api/** rewrite — audit ref: Medium §4.10 (Phase 2 Task 15 carryover)
 - 2026-12-08 — test(rules): cover every collection's Firestore security rules in the emulator — audit ref: Roadmap P2.4 (Phase 2 Task 14 carryover)
+- 2026-12-08 — feat(nav): add cross-page URL deep-link parser and handlers for Capture, Review, Notes, and Canvas — audit ref: Roadmap P3.1 & P3.2

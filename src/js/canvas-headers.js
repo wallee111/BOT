@@ -386,6 +386,7 @@ export function createHeaderManager(surfaceEl, pillContainerEl, engine, options 
     return {
         addHeader,
         removeHeader,
+        navigateToHeader,
         deselectAll,
         setSelectionManager: (sm) => { selectionManager = sm; },
         destroy,

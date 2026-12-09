@@ -9,6 +9,7 @@ import { initComments, attachThread, toggleThread, cleanupComments, closeDetailP
 import { createCategoryDropdownController } from './category-dropdown.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
+import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
 
 // Priority constants
 
@@ -787,18 +788,28 @@ onDomReady(async () => {
     const { user, demo } = await initAppShell({ page: 'review' });
     if (!demo && !user) return;
 
+    const pendingDeepLink = parseDeepLink(window.location.search);
+
     // Initialize thread notes module
     initComments();
 
     try {
-        // Restore category filter selection
-        try {
-            const stored = localStorage.getItem(CATEGORY_FILTER_STORAGE_KEY);
-            const values = stored ? JSON.parse(stored) : [];
-            if (Array.isArray(values) && values.length) {
-                setCategoryFilterSelections(values);
-            }
-        } catch (e) { /* ignore */ }
+        // Restore category filter selection unless overridden by deep link
+        if (!pendingDeepLink.category && !pendingDeepLink.ideaId) {
+            try {
+                const stored = localStorage.getItem(CATEGORY_FILTER_STORAGE_KEY);
+                const values = stored ? JSON.parse(stored) : [];
+                if (Array.isArray(values) && values.length) {
+                    setCategoryFilterSelections(values);
+                }
+            } catch (e) { /* ignore */ }
+        }
+
+        if (pendingDeepLink.query && q) {
+            q.value = pendingDeepLink.query;
+            consumeUrlParams(window, ['q']);
+            pendingDeepLink.query = null;
+        }
 
         // Load initial data. Ideas come from the live listener below, which
         // sends the cached ideas at once and then every Firestore change.
@@ -806,6 +817,23 @@ onDomReady(async () => {
             updateCategoryList(),
             refreshCategoryPalette()
         ]);
+
+        if (pendingDeepLink.category) {
+            const targetLower = pendingDeepLink.category.toLowerCase();
+            const matchedOption = Array.from(cat?.options || []).find(
+                (opt) => opt.value.toLowerCase() === targetLower
+            );
+            const selectedVal = matchedOption ? matchedOption.value : pendingDeepLink.category;
+            if (!matchedOption && cat) {
+                const opt = document.createElement('option');
+                opt.value = selectedVal;
+                opt.textContent = selectedVal;
+                cat.appendChild(opt);
+            }
+            setCategoryFilterSelections([selectedVal]);
+            consumeUrlParams(window, ['category']);
+            pendingDeepLink.category = null;
+        }
     } catch (error) {
         console.error('[DOMContentLoaded] Error loading initial data:', error);
     }
@@ -819,6 +847,39 @@ onDomReady(async () => {
         ideasCache = ideas;
         updateCategoryList().catch(console.error);
         render();
+
+        if (pendingDeepLink.ideaId) {
+            const targetIdea = ideas.find((i) => i.id === pendingDeepLink.ideaId);
+            if (targetIdea) {
+                const targetId = pendingDeepLink.ideaId;
+                pendingDeepLink.ideaId = null;
+                consumeUrlParams(window, ['idea']);
+
+                if (targetIdea.archived && status && status.value !== 'all' && status.value !== 'archived') {
+                    status.value = 'all';
+                    render();
+                }
+
+                let itemEl = list?.querySelector(`.swipe-item[data-id="${CSS.escape(targetId)}"]`);
+                if (!itemEl) {
+                    // Clear active search/category filter if hiding the deep-linked idea
+                    if (q) q.value = '';
+                    setCategoryFilterSelections([]);
+                    itemEl = list?.querySelector(`.swipe-item[data-id="${CSS.escape(targetId)}"]`);
+                }
+                if (itemEl) {
+                    itemEl.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+                    const bubbleEl = itemEl.querySelector('.idea-bubble');
+                    if (bubbleEl) {
+                        bubbleEl.classList.add('is-highlighted');
+                        setTimeout(() => bubbleEl.classList.remove('is-highlighted'), 2200);
+                    }
+                    if (window.innerWidth >= 1024) {
+                        openInDetailPane(targetId, itemEl);
+                    }
+                }
+            }
+        }
     });
 
     // Live category colors in place of a 30 s poll.

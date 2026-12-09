@@ -12,6 +12,7 @@ import { createCategoryDropdownController } from './category-dropdown.js';
 import { initSwipeGestures } from './idea-bubble.js';
 import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } from '../lib/idea-bubble.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
+import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
 
 // --- Constants ---
 const CATEGORY_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -78,6 +79,12 @@ async function initialize() {
     // 2. Auth check (runs while cached UI is already visible)
     const { user, demo } = await initAppShell({ page: 'index' });
     if (!demo && !user) return;
+
+    const deepLink = parseDeepLink(window.location.search);
+    if (deepLink.action === 'new-idea') {
+        consumeUrlParams(window, ['action']);
+        requestAnimationFrame(() => textInput?.focus());
+    }
 
     initComments();
 
