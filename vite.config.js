@@ -55,6 +55,11 @@ export default defineConfig({
         host: true, // Listen on all network interfaces (0.0.0.0)
         open: true
     },
+    // Strip console.log/info/debug from production builds. warn and error stay
+    // so failures are still visible until real error monitoring is added.
+    esbuild: {
+        pure: ['console.log', 'console.info', 'console.debug'],
+    },
     // Optimize deps
     optimizeDeps: {
         include: ['firebase/app', 'firebase/firestore', 'firebase/auth'],

@@ -1,6 +1,6 @@
 import { normalizeCategories } from '../lib/utils.js';
-import { storage } from '../lib/storage/index.js';
-const { ideas } = storage;
+import { getActiveStorage } from '../lib/storage/active-storage.js';
+const { ideas } = getActiveStorage();
 
 /**
  * Creates a category dropdown controller that manages positioning, populating,

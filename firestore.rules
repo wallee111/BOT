@@ -14,6 +14,12 @@ service cloud.firestore {
       return isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
+    // categorySettings doc ids start with the owner's uid (`${uid}_${name}`).
+    // Used where the doc does not exist yet, so resource.data is not available.
+    function ownsScopedId(id) {
+      return isSignedIn() && id.matches(request.auth.uid + '_.*');
+    }
+
     // Rate limiting helper - prevent abuse
     function notExceedingSize(data, maxSize) {
       return data.size() <= maxSize;
@@ -87,7 +93,10 @@ service cloud.firestore {
         && validStringLength(request.resource.data.name, 100)
         && (!request.resource.data.keys().hasAny(['color']) || validHexColor(request.resource.data.color));
       allow read: if ownsResource(resource);
-      allow delete: if ownsResource(resource);
+      // A delete of a doc that does not exist (resource == null) is a no-op.
+      // Allow it for the owner's scoped id, so the client does not trip its
+      // permission-denied circuit breaker.
+      allow delete: if resource == null ? ownsScopedId(settingId) : ownsResource(resource);
       allow update: if ownsResource(resource)
         && request.resource.data.userId == resource.data.userId
         && validStringLength(request.resource.data.name, 100)

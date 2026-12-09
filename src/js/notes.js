@@ -4,16 +4,16 @@ import "../styles/style.v1.css";
 import "../styles/notes.css";
 
 // ── Module imports ─────────────────────────────────────────────
-import { storage } from '../lib/storage/index.js';
+import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
-import { getDemoStorage } from '../lib/demo/demo-storage.js';
-const activeStorage = isDemo() ? getDemoStorage() : storage;
-const { pageNotes, noteFolders } = activeStorage;
+const { pageNotes, noteFolders } = getActiveStorage();
 import { ensureAuthSession } from '../lib/auth.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { showPromptDialog } from '../lib/prompt-dialog.js';
 import { escapeHtml } from '../lib/utils.js';
+import { sanitizeNoteHtml, htmlToText } from '../lib/sanitize.js';
+import { initThemeToggle } from '../lib/theme.js';
 
 // ── DOM refs ───────────────────────────────────────────────────
 
@@ -71,9 +71,7 @@ let contextMenuFolderId = null;
 // ── Helpers ────────────────────────────────────────────────────
 
 function stripHtml(html = '') {
-    const tmp = document.createElement('div');
-    tmp.innerHTML = html;
-    return tmp.textContent || tmp.innerText || '';
+    return htmlToText(html);
 }
 
 function formatDate(ms) {
@@ -252,10 +250,11 @@ function renderEditor() {
 
     // Only update DOM if the content has changed or it's a different note
     const loadedNoteId = notesEditorContent.dataset.noteId;
+    const safeContent = sanitizeNoteHtml(note.content || '');
     if (loadedNoteId !== note.id) {
         // Different note — replace content entirely
         notesEditorTitle.textContent = note.title || '';
-        notesEditorContent.innerHTML = note.content || '';
+        notesEditorContent.innerHTML = safeContent;
         notesEditorContent.dataset.noteId = note.id;
         notesEditorTitle.dataset.noteId = note.id;
         notesEditorContent.dataset.loaded = '1';
@@ -273,8 +272,8 @@ function renderEditor() {
         }
         if (!isEditingContent) {
             const currentContent = notesEditorContent.innerHTML;
-            if (currentContent !== (note.content || '')) {
-                notesEditorContent.innerHTML = note.content || '';
+            if (currentContent !== safeContent) {
+                notesEditorContent.innerHTML = safeContent;
             }
         }
         // Refresh meta even when same note
@@ -292,33 +291,55 @@ function setSaveStatus(text) {
 
 // ── Auto-save ──────────────────────────────────────────────────
 
+// The edit to save, captured when it is made. The editor may show a
+// different note by the time the timer fires (the user switched notes).
+let pendingEdit = null;
+
+async function saveCurrentNote() {
+    saveTimer = null;
+    const edit = pendingEdit;
+    pendingEdit = null;
+    if (!edit) return;
+
+    const note = state.notes.find(n => n.id === edit.noteId);
+    if (!note) return;
+
+    isSaving = true;
+    try {
+        await pageNotes.save({
+            ...note,
+            title: edit.title,
+            content: edit.content,
+        });
+        setSaveStatus('Saved');
+        setTimeout(() => setSaveStatus(''), 2000);
+    } catch (err) {
+        console.error('[notes] auto-save error:', err);
+        setSaveStatus('Offline — saved locally');
+        setTimeout(() => setSaveStatus(''), 3000);
+    } finally {
+        isSaving = false;
+    }
+}
+
 function scheduleSave() {
+    const noteId = notesEditorContent.dataset.noteId;
+    pendingEdit = noteId ? {
+        noteId,
+        title: notesEditorTitle.textContent.trim(),
+        content: sanitizeNoteHtml(notesEditorContent.innerHTML),
+    } : null;
     clearTimeout(saveTimer);
     setSaveStatus('Saving…');
-    saveTimer = setTimeout(async () => {
-        const noteId = notesEditorContent.dataset.noteId;
-        if (!noteId) return;
+    saveTimer = setTimeout(saveCurrentNote, 1000);
+}
 
-        const note = state.notes.find(n => n.id === noteId);
-        if (!note) return;
-
-        isSaving = true;
-        try {
-            await pageNotes.save({
-                ...note,
-                title: notesEditorTitle.textContent.trim(),
-                content: notesEditorContent.innerHTML,
-            });
-            setSaveStatus('Saved');
-            setTimeout(() => setSaveStatus(''), 2000);
-        } catch (err) {
-            console.error('[notes] auto-save error:', err);
-            setSaveStatus('Offline — saved locally');
-            setTimeout(() => setSaveStatus(''), 3000);
-        } finally {
-            isSaving = false;
-        }
-    }, 1000);
+// Write a pending auto-save at once when the page goes away (MPA navigation,
+// tab close, app backgrounded), so an edit made just before leaving is kept.
+function flushPendingSave() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveCurrentNote();
 }
 
 // ── Actions ────────────────────────────────────────────────────
@@ -331,6 +352,7 @@ function selectFolder(folderId) {
 }
 
 function selectNote(noteId) {
+    flushPendingSave(); // save the note being left before the editor changes
     state.activeNoteId = noteId;
     renderNotesList();
     renderEditor();
@@ -347,6 +369,7 @@ function selectNote(noteId) {
 }
 
 async function createNote() {
+    flushPendingSave();
     try {
         const newNote = await pageNotes.save({
             title: '',
@@ -375,6 +398,13 @@ async function deleteCurrentNote() {
 
     const confirmed = await showConfirmDialog('Delete this note? This cannot be undone.');
     if (!confirmed) return;
+
+    // Drop a pending auto-save for this note, so it cannot re-create it.
+    if (pendingEdit?.noteId === noteId) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        pendingEdit = null;
+    }
 
     try {
         await pageNotes.delete(noteId);
@@ -514,7 +544,7 @@ async function moveNoteToFolder(targetFolderId) {
     hideMoveMenu();
 
     try {
-        await pageNotes.save({ ...note, folderId: newFolderId });
+        await pageNotes.save({ ...note, folderId: newFolderId }, { preserveTimestamp: true });
         const folderName = getFolderName(newFolderId);
         showToast(folderName ? `Moved to "${folderName}"` : 'Moved to All Notes');
     } catch (err) {
@@ -991,7 +1021,7 @@ function wireEvents() {
         if (note.folderId === newFolderId) return; // already in this folder
 
         try {
-            await pageNotes.save({ ...note, folderId: newFolderId });
+            await pageNotes.save({ ...note, folderId: newFolderId }, { preserveTimestamp: true });
             const folderName = getFolderName(newFolderId);
             showToast(folderName ? `Moved to "${folderName}"` : 'Moved to All Notes');
         } catch (err) {
@@ -1006,7 +1036,13 @@ function wireEvents() {
 async function init() {
     // Auth guard
     if (!isDemo()) {
-        const user = await ensureAuthSession({ requireAuth: true });
+        // ensureAuthSession throws AUTH_REQUIRED when signed out.
+        let user = null;
+        try {
+            user = await ensureAuthSession({ requireAuth: true });
+        } catch (error) {
+            console.warn('[notes] Auth required:', error);
+        }
         if (!user) {
             window.location.href = '/signin.html';
             return;
@@ -1042,5 +1078,12 @@ async function init() {
 
     wireEvents();
 }
+
+window.addEventListener('pagehide', flushPendingSave);
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingSave();
+});
+
+initThemeToggle();
 
 document.addEventListener('DOMContentLoaded', init);

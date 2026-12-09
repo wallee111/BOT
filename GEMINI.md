@@ -1,0 +1,104 @@
+# Bucket of Thoughts (BOT) — Project Architecture & Developer Notes
+
+> **Last updated:** 2026-12-08 (Engineering handoff & full codebase audit)
+
+## 1. Project Overview
+
+**Bucket of Thoughts (BOT)** is an offline-first idea capture, Apple-Notes-style rich notes, and spatial freeform canvas application built for Web (PWA on Firebase Hosting) and iOS (Capacitor 8).
+
+- **Production Firebase Project:** `bucket0f-thoughts` (alias `prod`)
+- **Dev Firebase Project:** `device-dev-1-c0700` (alias `BOT-Dev`)
+- **iOS Bundle ID:** `com.bot.bucketofthoughts`
+
+## 2. Current Stack & Repository Layout
+
+### Primary App (Root — Vanilla JS Multi-Page App)
+- **Build & Test:** Vite `7.2.7`, Vitest `3.2.4` (`jsdom`), Tailwind CSS `3.4` + custom Material Design 3 CSS tokens (`#18182d` dark base, `#ffca28` primary accent), DOMPurify `3.4`.
+- **HTML Entry Points (auto-discovered by `vite.config.js`):**
+  - `index.html` → `src/js/index.js` — Quick-capture bar + Pinned / Feed / Hidden dashboard
+  - `review.html` → `src/js/review.js` — Search, multi-category filter, status filter, priority/date sort
+  - `categories.html` → `src/js/categories.js` — Category rename, color picker, feed visibility toggle, pie-chart breakdowns
+  - `canvas.html` → `src/js/canvas.js` (+ `canvas-engine.js`, `canvas-cards.js`, `canvas-headers.js`, `canvas-selection.js`, `canvas-overlay-drag.js`) — Infinite pan/zoom spatial board of category lists and headers
+  - `notes.html` → `src/js/notes.js` — Three-panel (desktop) / drill-down (mobile) rich-text Notes & Folders editor
+  - `account.html` → `src/js/account.js` — User email display, theme switch, sign-out
+  - `signin.html` → `src/js/signin.js` — Google OAuth sign-in + "Try Demo" entry
+  - `demo.html` — Portfolio demo landing page (`sessionStorage.bot_demo_mode = 'true'`)
+
+### Domain Data Layer (`src/lib/storage/`)
+Decomposed from the legacy `src/lib/storage.js` monolith into a dependency-injected factory (`createStorage(deps)`):
+- `src/lib/storage/index.js` — Production wiring using `initializeFirestore` with `persistentLocalCache` + `persistentMultipleTabManager()`. Listens for `bot:write-failed` events and replays any legacy `ideas_mutation_queue_v1` entries once on startup.
+- `src/lib/storage/domain-store.js` — Generic collection store (`subscribe`, `getAll`, `getCached`, `save`, `update`, `delete`) backed by Firestore SDK's IndexedDB cache + in-memory cache.
+- `src/lib/storage/write-runner.js` — Fire-and-forget optimistic executor wrapper around Firestore SDK writes.
+- `src/lib/storage/domains/`:
+  - `ideas.js` (`ideas` collection)
+  - `categories.js` (`categorySettings` collection + localStorage palette cache)
+  - `canvas.js` (`canvasLayouts/{userId}` document, 1500ms debounced save)
+  - `comments.js` (`ideas/{ideaId}/comments` subcollection; UI controller in `src/js/comments.js`)
+  - `page-notes.js` (`notes` collection, sanitized via `src/lib/sanitize.js`)
+  - `note-folders.js` (`noteFolders` collection, cascades folder delete to `folderId: null` on notes)
+  - `todos.js` (`todos` collection — morning/afternoon/evening slots; UI currently archived off `index.html`, module preserved in `src/js/todos.js`)
+- `src/lib/demo/` — `demo-mode.js`, `demo-storage.js`, `seed-data.js` (in-memory mock matching `createStorage` API).
+
+### Backend & Secondary Directories
+- `firestore.rules` & `firestore.indexes.json` — User-scoped security rules and composite indexes.
+- `functions/` — Firebase Cloud Functions v2 Express API (`exports.api`) authenticated via `X-API-Key` (`API_KEY` and `OWNER_USER_ID` secrets) for external AI/tool access to `ideas` and `categories`.
+- `ios/` — Capacitor 8 Xcode project.
+- `react-app/` — Early Phase-1 React 19 + TypeScript + TanStack Router scaffold (currently a static placeholder page; not connected to data or deployed).
+- `BucketofThoughts/` & `Front-end-dev/` — Standalone Python/TypeScript Claude Agent SDK CLI wrappers from earlier workflows.
+
+## 3. Commands
+
+```bash
+npm run dev              # Start Vite dev server on :5173
+npm test                 # Run Vitest unit suite (111 tests across 17 files)
+npm run build            # Build MPA into dist/ and stamp build ID into dist/sw.js
+(cd functions && npm test) # Run Jest tests for Cloud Functions API
+./deploy-backend.sh <BOT-Dev|prod> # Deploy Firestore rules & indexes safely
+npm run cap:sync         # Build web assets and sync to ios/
+```
+
+## 4. Working Tree State & Active Known Issues (2026-12 Audit)
+
+> **Important:** Branch `phase-1-data-layer` currently has uncommitted work completing the transition from `local-cache.js`/`mutation-queue.js` to `write-runner.js` + Firestore IndexedDB persistence, and renaming `thread-notes` → `comments`.
+
+### Priority Bugs to Fix Next
+1. ✅ Fixed (Phase 1 Task 1) **Canvas Firestore `create` fails silently (`src/lib/storage/domains/canvas.js` vs `firestore.rules`):** `canvas.save()` writes `normalized` without `userId`, violating `request.resource.data.userId == request.auth.uid` in `firestore.rules` on initial document creation, while `catch {}` swallows the `PERMISSION_DENIED` error.
+2. ✅ Fixed (Phase 1 Task 2 — rules deploy pending: BOT-Dev and prod) **Category document ID collision & missing `userId` on rename (`src/lib/storage/domains/categories.js`):** `categoryDocId` uses only the category name (`categorySettings/work`) in a top-level collection instead of scoping by `userId`, causing multi-user collisions that trip `firestoreAllowed = false`. `renameCategory()` also omits `userId` on `setDoc` and reads potentially non-existent docs (rejected by `ownsResource`).
+3. **Notes page auth-guard crash & frozen `updatedAt` (`src/js/notes.js`, `src/lib/storage/domains/page-notes.js`):**
+   - ✅ Fixed (Phase 1 Task 4) `ensureAuthSession({ requireAuth: true })` throws `Error('AUTH_REQUIRED')` when logged out, which `notes.js` does not `try/catch` (fails to redirect to `/signin.html`).
+   - ✅ Fixed (Phase 1 Task 3) `scheduleSave()` spreads `{ ...note }` (preserving old `updatedAt`), and `page-notes.js` uses `note.updatedAt ?? now`, so `updatedAt` never advances on edit.
+   - ✅ Fixed (Phase 1 Task 4) `notes.js` is missing theme toggle listeners and `beforeunload` save flushing, and `notes.html` swaps the mobile bottom-nav order of `Canvas` and `Notes`.
+4. **Demo Mode leaks & resets (`src/js/canvas-cards.js`, `src/js/category-dropdown.js`, `src/lib/demo/demo-storage.js`, `src/js/signin.js`):**
+   - ✅ Fixed (Phase 1 Task 6) `canvas-cards.js` and `category-dropdown.js` import production `storage` directly instead of `activeStorage`.
+   - ✅ Fixed (Phase 1 Task 7) `demo-storage.js` is purely in-memory, so every MPA page navigation wipes user edits back to seed data (should persist to `sessionStorage`).
+   - ✅ Fixed (Phase 1 Task 8) `signin.js` never calls `exitDemo()`, trapping users in Demo Mode after signing in.
+5. ✅ Fixed (Phase 1 Task 5) **Comments `skipFirst` drops remote updates (`src/lib/storage/domains/comments.js`):** When `localStorage` has cached comments, `skipFirst = true` discards the initial `onSnapshot` from Firestore, hiding remote additions/deletions.
+6. ✅ Sign-out part fixed (Phase 1 Task 9; bundle splitting is Phase 2) **Sign-out cache cleanup & bundle splitting (`src/js/account.js`, `vite.config.js`):** Sign-out leaves `canvas_layout_v1` and `comments_v1_cache` behind; `vite.config.js` `manualChunks` pulls shared code into a 99 kB `canvas` chunk preloaded on every page (even `signin.html`).
+
+## 5. Changelog
+
+Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpowers/plans/2026-12-08-audit-phase-1-stabilize.md`.
+
+- 2026-12-08 — refactor(storage): finish write-runner migration and rename thread-notes to comments — audit ref: Roadmap P1.1
+- 2026-12-08 — feat(capture): replace capture FAB with quick-capture bar and load theme-init externally — audit ref: none (open work)
+- 2026-12-08 — build: rebuild dist for the write-runner migration — audit ref: none (open work)
+- 2026-12-08 — fix(canvas): include userId in layout writes and flush pending save on pagehide — audit ref: Critical #1
+- 2026-12-08 — fix(categories): scope settings doc ids by user and include userId on rename — audit ref: Critical #2 — rules compiled (dry run); BOT-Dev and prod rules deploy pending (Will runs ./deploy-backend.sh)
+- 2026-12-08 — fix(notes): advance updatedAt on edit and keep it on folder moves — audit ref: Critical #3.2
+- 2026-12-08 — fix(notes): redirect when signed out, wire theme toggle, flush save on pagehide, fix nav order — audit ref: Critical #3.1, #3.3, Medium §4.3
+- 2026-12-08 — fix(comments): apply the first Firestore snapshot and wait for auth before listening — audit ref: Medium §4.1
+- 2026-12-08 — fix(demo): route every page through getActiveStorage so demo never touches Firestore — audit ref: Critical #4.1 (also categories.js + categories.html demo bounce)
+- 2026-12-08 — fix(categories): stop shadowing the ideas store in loadData — audit ref: none (found during Phase 1 Task 6 verification)
+- 2026-12-08 — fix(demo): persist demo state in sessionStorage and add a Reset demo button — audit ref: Critical #4.2
+- 2026-12-08 — fix(demo): exit demo mode on sign-in and show Sign in in place of Account — audit ref: Critical #4.3
+- 2026-12-08 — fix(auth): clear all per-user caches and Firestore persistence on sign-out — audit ref: Medium §4.2, Roadmap P1.3
+- 2026-12-08 — build: rebuild dist for Phase 1 audit fixes — audit ref: none
+- 2026-12-08 — Phase 1 complete (98 Vitest tests, 8 Jest tests, build OK). **Pending (Will):** deploy `firestore.rules` (categorySettings delete rule, Task 2) with `./deploy-backend.sh BOT-Dev`, then `prod`; signed-in browser checks for canvas save, notes save, and sign-out.
+- 2026-12-08 — fix(categories): migrate legacy docs without a prior read and let scoped docs win — audit ref: final review I1 (Critical #2 follow-up)
+- 2026-12-08 — fix(auth): keep unsynced offline writes on sign-out and never hang the redirect — audit ref: final review I2 + M2
+- 2026-12-08 — fix(demo): fall back to seed data when saved demo state has the wrong shape — audit ref: final review I3
+- 2026-12-08 — fix(notes): save the edited note, not the one on screen, when switching notes — audit ref: final review I4
+- 2026-12-08 — fix(demo): rename the category on ideas when a demo visitor renames it — audit ref: final review I5
+- 2026-12-08 — build: rebuild dist for final-review fixes — audit ref: none
+- 2026-12-08 — Final review follow-ups deferred to Phase 2: open Canvas tab can re-write the previous user's layout after sign-out in another tab (stamp local layout with uid); unload flush is best-effort; account.html now loads the Firestore module; `review_category_filter_v1` survives sign-out; notes `isSaving` overlap; other open tabs stop syncing when sign-out clears the offline cache.
+- 2026-12-08 — chore(functions): move the Cloud Functions runtime to Node.js 24 — audit ref: none (Node.js 20 decommissioned 2026-10-30 blocked deploys); Firestore rules + indexes deployed to prod by Will

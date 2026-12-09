@@ -7,13 +7,8 @@
     <title>Review - BOT</title>
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#ffca28">
-    <!-- Inline: apply saved theme before paint to avoid flash -->
-    <script>
-        (function() {
-            var t = localStorage.getItem('bot_theme_v1') || 'dark';
-            document.documentElement.setAttribute('data-theme', t);
-        })();
-    </script>
+    <!-- Apply saved theme before paint to avoid flash (external file: CSP blocks inline scripts) -->
+    <script src="/theme-init.js"></script>
     <script src="/sw-register.js" defer></script>
 </head>
 

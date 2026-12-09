@@ -1,7 +1,6 @@
 import { createDomainStore } from '../domain-store.js';
 
 const COLLECTION = 'notes';
-const CACHE_KEY = 'notes_v1_cache';
 
 function normalizePageNote(source = {}, fallbackId) {
   const data = source || {};
@@ -33,12 +32,11 @@ function normalizePageNote(source = {}, fallbackId) {
   };
 }
 
-export function createPageNotesStore(deps, mutationQueue) {
+export function createPageNotesStore(deps, writer) {
   const { firestore, auth } = deps;
 
   const store = createDomainStore({
     collectionName: COLLECTION,
-    localCacheKey: CACHE_KEY,
     normalize: normalizePageNote,
     serialize: (item) => item,
     sortFn: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
@@ -49,7 +47,7 @@ export function createPageNotesStore(deps, mutationQueue) {
 
   // --- Mutation executors ---
 
-  mutationQueue.register('savePageNote', async (payload) => {
+  writer.register('savePageNote', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     const firestorePayload = { ...payload };
     if (typeof firestorePayload.createdAt === 'number') {
@@ -61,14 +59,16 @@ export function createPageNotesStore(deps, mutationQueue) {
     await firestore.setDoc(docRef, firestorePayload);
   });
 
-  mutationQueue.register('deletePageNote', async (payload) => {
+  writer.register('deletePageNote', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     await firestore.deleteDoc(docRef);
   });
 
   // --- Public API ---
 
-  async function save(note) {
+  // An edit always gets a new updatedAt. Callers that only move a note
+  // (e.g. to another folder) pass { preserveTimestamp: true }.
+  async function save(note, { preserveTimestamp = false } = {}) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
 
@@ -80,11 +80,11 @@ export function createPageNotesStore(deps, mutationQueue) {
       content: note.content ?? '',
       folderId: note.folderId ?? null,
       createdAt: note.createdAt ?? now,
-      updatedAt: note.updatedAt ?? now,
+      updatedAt: preserveTimestamp ? (note.updatedAt ?? now) : now,
       userId,
     };
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'savePageNote',
       payload,
       userId,
@@ -108,7 +108,7 @@ export function createPageNotesStore(deps, mutationQueue) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'deletePageNote',
       payload: { id },
       userId,

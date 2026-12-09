@@ -1,13 +1,11 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
-import { storage } from '../lib/storage/index.js';
+import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
-import { getDemoStorage } from '../lib/demo/demo-storage.js';
-const activeStorage = isDemo() ? getDemoStorage() : storage;
-const { ideas, categories } = activeStorage;
+const { ideas, categories } = getActiveStorage();
 import { getCategoryAppearance, normalizeCategories, HEX_COLOR_PATTERN, escapeHtml, formatTime, formatTextContent } from '../lib/utils.js';
 import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
-import { initThreadNotes, attachThread, toggleThread, cleanupThreadNotes, closeDetailPane, openInDetailPane } from './thread-notes.js';
+import { initComments, attachThread, toggleThread, cleanupComments, closeDetailPane, openInDetailPane } from './comments.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
@@ -916,7 +914,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // Initialize thread notes module
-    initThreadNotes();
+    initComments();
 
     try {
         // Restore category filter selection
@@ -950,7 +948,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     window.addEventListener('beforeunload', () => {
         unsubscribe();
-        cleanupThreadNotes();
+        cleanupComments();
     });
 });
 
@@ -1052,7 +1050,7 @@ function createIdeaListItem(idea) {
             <div class="idea-footer">
                 <div class="idea-actions">
                     <button type="button" class="idea-pin${idea.pinned ? ' is-active' : ''}" data-id="${idea.id}" data-pinned="${!!idea.pinned}" aria-pressed="${!!idea.pinned}" aria-label="${idea.pinned ? 'Unpin idea' : 'Pin idea'}">${pinIcon}</button>
-                    <button type="button" class="idea-thread" data-thread-id="${idea.id}" aria-label="Thread notes">${threadIcon}</button>
+                    <button type="button" class="idea-thread" data-thread-id="${idea.id}" aria-label="Comments">${threadIcon}</button>
                 </div>
             </div>
         </div>

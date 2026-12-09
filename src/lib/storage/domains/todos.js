@@ -1,10 +1,6 @@
 import { createDomainStore } from '../domain-store.js';
 
 const COLLECTION = 'todos';
-const CACHE_KEY = 'todos_v1_cache';
-const CACHE_TS_KEY = 'todos_v1_cache_ts';
-const CACHE_TTL = 5 * 60 * 1000;
-const WRITE_DEBOUNCE = 150;
 
 export const TODO_SLOTS = ['morning', 'afternoon', 'evening'];
 
@@ -27,24 +23,20 @@ function normalizeTodo(source = {}, fallbackId) {
   };
 }
 
-export function createTodosStore(deps, mutationQueue) {
+export function createTodosStore(deps, writer) {
   const { firestore, auth, perfMonitor } = deps;
 
   const store = createDomainStore({
     collectionName: COLLECTION,
-    localCacheKey: CACHE_KEY,
-    localTimestampKey: CACHE_TS_KEY,
-    cacheTTL: CACHE_TTL,
     normalize: normalizeTodo,
     serialize: (item) => item,
     sortFn: (a, b) => a.sortOrder - b.sortOrder,
     emitCachedOnSubscribe: true,
-    writeDebounce: WRITE_DEBOUNCE,
   }, deps);
 
   const collectionRef = firestore.collection(COLLECTION);
 
-  mutationQueue.register('saveTodo', async (payload) => {
+  writer.register('saveTodo', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     const fsPayload = { ...payload };
     if (typeof fsPayload.createdAt === 'number') {
@@ -54,19 +46,19 @@ export function createTodosStore(deps, mutationQueue) {
     perfMonitor.trackWrite(1);
   });
 
-  mutationQueue.register('updateTodoText', async (payload) => {
+  writer.register('updateTodoText', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     await firestore.updateDoc(docRef, { text: payload.text });
     perfMonitor.trackWrite(1);
   });
 
-  mutationQueue.register('updateTodoCompleted', async (payload) => {
+  writer.register('updateTodoCompleted', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     await firestore.updateDoc(docRef, { completed: payload.completed });
     perfMonitor.trackWrite(1);
   });
 
-  mutationQueue.register('deleteTodo', async (payload) => {
+  writer.register('deleteTodo', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     await firestore.deleteDoc(docRef);
     perfMonitor.trackWrite(1);
@@ -81,7 +73,7 @@ export function createTodosStore(deps, mutationQueue) {
       id, userId, text, completed: false, slot,
       sortOrder: createdAt, createdAt,
     };
-    await mutationQueue.run({
+    await writer.run({
       type: 'saveTodo',
       payload,
       userId,
@@ -98,7 +90,7 @@ export function createTodosStore(deps, mutationQueue) {
   async function updateText(id, text) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
-    await mutationQueue.run({
+    await writer.run({
       type: 'updateTodoText',
       payload: { id, text },
       userId,
@@ -111,7 +103,7 @@ export function createTodosStore(deps, mutationQueue) {
   async function setCompleted(id, completed) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
-    await mutationQueue.run({
+    await writer.run({
       type: 'updateTodoCompleted',
       payload: { id, completed },
       userId,
@@ -124,7 +116,7 @@ export function createTodosStore(deps, mutationQueue) {
   async function deleteTodo(id) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
-    await mutationQueue.run({
+    await writer.run({
       type: 'deleteTodo',
       payload: { id },
       userId,

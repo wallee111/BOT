@@ -1,7 +1,8 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
-import { storage } from '../lib/storage/index.js';
-const { ideas, categories } = storage;
+import { getActiveStorage } from '../lib/storage/active-storage.js';
+import { isDemo } from '../lib/demo/demo-mode.js';
+const { ideas, categories } = getActiveStorage();
 import { getReadableTextColor, HEX_COLOR_PATTERN, escapeHtml } from '../lib/utils.js';
 import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
 
@@ -777,10 +778,10 @@ async function loadData(options = {}) {
     try {
         // Get all ideas and build category stats
         const rawIdeas = await ideas.getAll({ force: options.force });
-        const ideas = Array.isArray(rawIdeas) ? rawIdeas : [];
+        const allIdeas = Array.isArray(rawIdeas) ? rawIdeas : [];
         // Split active vs archived
-        const activeIdeas = ideas.filter(i => !i.archived);
-        const archivedIdeas = ideas.filter(i => i.archived);
+        const activeIdeas = allIdeas.filter(i => !i.archived);
+        const archivedIdeas = allIdeas.filter(i => i.archived);
 
         const activeCategoryStats = {};
         const archivedCategoryStats = {};
@@ -941,16 +942,21 @@ window.addEventListener('resize', () => {
 
 // Initialize the page
 document.addEventListener('DOMContentLoaded', async () => {
-    try {
-        const user = await ensureAuthSession({ requireAuth: true });
-        if (!user) {
+    if (!isDemo()) {
+        try {
+            const user = await ensureAuthSession({ requireAuth: true });
+            if (!user) {
+                window.location.href = 'signin.html';
+                return;
+            }
+        } catch (error) {
+            console.error('[categories] Auth required but failed:', error);
             window.location.href = 'signin.html';
             return;
         }
-    } catch (error) {
-        console.error('[categories] Auth required but failed:', error);
-        window.location.href = 'signin.html';
-        return;
+    } else {
+        const { injectDemoBanner } = await import('../lib/demo/demo-mode.js');
+        injectDemoBanner();
     }
     await loadData();
 

@@ -1,6 +1,6 @@
 import { generateLocalId } from '../utils.js';
 
-const CACHE_KEY = 'notes_v1_cache';
+const CACHE_KEY = 'comments_v1_cache';
 
 function readCache(localStorage) {
   try {
@@ -27,7 +27,7 @@ function setCacheForIdea(localStorage, ideaId, notes) {
   writeCache(localStorage, all);
 }
 
-export function createThreadNotesStore(deps) {
+export function createCommentsStore(deps) {
   const { firestore, auth, localStorage } = deps;
 
   function collectionPath(ideaId) {
@@ -51,42 +51,49 @@ export function createThreadNotesStore(deps) {
       return () => {};
     }
 
-    // Emit cached notes immediately if available
+    // Emit cached notes immediately if available. The first Firestore
+    // snapshot then replaces them, so remote adds/deletes always show.
     const cached = getCacheForIdea(localStorage, ideaId);
-    let skipFirst = false;
     if (cached.length > 0) {
       callback(cached);
-      skipFirst = true;
     }
 
-    const collRef = firestore.collection(collectionPath(ideaId));
-    const q = firestore.query(collRef, firestore.orderBy('createdAt', 'asc'));
+    let active = true;
+    let unsub = () => {};
 
-    const unsub = firestore.onSnapshot(
-      q,
-      (snapshot) => {
-        if (skipFirst) {
-          skipFirst = false;
-          return;
-        }
-        const notes = snapshot.docs.map((doc) => {
-          const data = doc.data();
-          let createdAt = data.createdAt;
-          if (createdAt?.toMillis) createdAt = createdAt.toMillis();
-          return {
-            id: doc.id,
-            text: data.text ?? '',
-            userId: data.userId,
-            createdAt: createdAt ?? Date.now(),
-          };
-        });
-        setCacheForIdea(localStorage, ideaId, notes);
-        callback(notes);
-      },
-      onError,
-    );
+    // Wait for auth: firestore.rules check the parent idea's owner, so a
+    // listener started before sign-in resolves would be refused.
+    auth.getCurrentUserId().then((userId) => {
+      if (!active || !userId) return;
+      const collRef = firestore.collection(collectionPath(ideaId));
+      const q = firestore.query(collRef, firestore.orderBy('createdAt', 'asc'));
+      unsub = firestore.onSnapshot(
+        q,
+        (snapshot) => {
+          const notes = snapshot.docs.map((doc) => {
+            const data = doc.data();
+            let createdAt = data.createdAt;
+            if (createdAt?.toMillis) createdAt = createdAt.toMillis();
+            return {
+              id: doc.id,
+              text: data.text ?? '',
+              userId: data.userId,
+              createdAt: createdAt ?? Date.now(),
+            };
+          });
+          setCacheForIdea(localStorage, ideaId, notes);
+          callback(notes);
+        },
+        onError,
+      );
+    }).catch((error) => {
+      console.error('[comments] error getting user ID for subscription:', error);
+    });
 
-    return unsub;
+    return () => {
+      active = false;
+      unsub();
+    };
   }
 
   async function add(ideaId, text) {
@@ -102,7 +109,12 @@ export function createThreadNotesStore(deps) {
 
     try {
       const collRef = firestore.collection(collectionPath(ideaId));
-      const docRef = await firestore.addDoc(collRef, { text, userId, createdAt });
+      // Firestore rules require createdAt to be a Timestamp, not a number
+      const docRef = await firestore.addDoc(collRef, {
+        text,
+        userId,
+        createdAt: firestore.Timestamp.fromMillis(createdAt),
+      });
 
       // Replace local id with real Firestore id
       const current = getCacheForIdea(localStorage, ideaId);

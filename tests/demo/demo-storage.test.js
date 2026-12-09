@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+describe('demo storage persistence', () => {
+  beforeEach(() => { sessionStorage.clear(); vi.resetModules(); });
+
+  it('keeps a saved idea after a module reload (page navigation)', async () => {
+    let { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    await getDemoStorage().ideas.save({ id: 'demo-x', text: 'kept' });
+    vi.resetModules();
+    ({ getDemoStorage } = await import('../../src/lib/demo/demo-storage.js'));
+    expect(getDemoStorage().ideas.getCached().some(i => i.id === 'demo-x')).toBe(true);
+  });
+
+  it('keeps a canvas move after a module reload', async () => {
+    let { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const layout = await getDemoStorage().canvas.load();
+    await getDemoStorage().canvas.save({ ...layout, viewport: { panX: 42, panY: 0, zoom: 1 } });
+    vi.resetModules();
+    ({ getDemoStorage } = await import('../../src/lib/demo/demo-storage.js'));
+    expect((await getDemoStorage().canvas.load()).viewport.panX).toBe(42);
+  });
+
+  it('falls back to seed data when stored state is invalid JSON', async () => {
+    sessionStorage.setItem('bot_demo_v1:ideas', '{not json');
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const { SEED_IDEAS } = await import('../../src/lib/demo/seed-data.js');
+    expect(getDemoStorage().ideas.getCached()).toHaveLength(SEED_IDEAS.length);
+  });
+
+  it.each([
+    ['ideas', '{}'],
+    ['ideas', 'null'],
+    ['pageNotes', '{"a":1}'],
+    ['categories', '[1,2]'],
+    ['comments', 'null'],
+    ['canvas', '{}'],
+  ])('falls back to seed data when %s has the wrong shape (%s)', async (key, value) => {
+    sessionStorage.setItem(`bot_demo_v1:${key}`, value);
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const demo = getDemoStorage();
+    expect(Array.isArray(demo.ideas.getCached())).toBe(true);
+    expect(Array.isArray(demo.pageNotes.getCached())).toBe(true);
+    expect(typeof (await demo.categories.getPalette())).toBe('object');
+    expect(demo.comments.getCount('any-idea')).toBe(0);
+    const layout = await demo.canvas.load();
+    expect(Array.isArray(layout.cards)).toBe(true);
+    expect(Array.isArray(layout.headers)).toBe(true);
+  });
+
+  it('renameCategory renames the category on ideas and keeps its color', async () => {
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const { ideas, categories } = getDemoStorage();
+    const colorBefore = (await categories.getPalette()).Work?.color;
+    const workCount = ideas.getCached().filter(i => (i.categories || []).includes('Work')).length;
+    expect(workCount).toBeGreaterThan(0);
+    const result = await categories.renameCategory('Work', 'Job');
+    const after = ideas.getCached();
+    expect(after.some(i => (i.categories || []).includes('Work') || i.category === 'Work')).toBe(false);
+    expect(after.filter(i => (i.categories || []).includes('Job'))).toHaveLength(workCount);
+    expect((await categories.getPalette()).Job?.color).toBe(colorBefore);
+    expect(result).toEqual({ updatedIdeas: workCount });
+  });
+
+  it('resetDemo removes all demo state keys but keeps demo mode on', async () => {
+    sessionStorage.setItem('bot_demo_v1:ideas', '[]');
+    sessionStorage.setItem('bot_demo_mode', 'true');
+    const reload = vi.fn();
+    const { resetDemo } = await import('../../src/lib/demo/demo-mode.js');
+    resetDemo({ reload });
+    expect(sessionStorage.getItem('bot_demo_v1:ideas')).toBeNull();
+    expect(sessionStorage.getItem('bot_demo_mode')).toBe('true');
+    expect(reload).toHaveBeenCalled();
+  });
+
+  it('injectDemoBanner adds a Reset demo button', async () => {
+    sessionStorage.setItem('bot_demo_mode', 'true');
+    document.body.innerHTML = '';
+    const { injectDemoBanner } = await import('../../src/lib/demo/demo-mode.js');
+    injectDemoBanner();
+    const button = document.querySelector('#demo-banner button');
+    expect(button?.textContent).toBe('Reset demo');
+  });
+});

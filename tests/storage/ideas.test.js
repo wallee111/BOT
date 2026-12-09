@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createIdeasStore } from '../../src/lib/storage/domains/ideas.js';
-import { createMutationQueue } from '../../src/lib/storage/mutation-queue.js';
+import { createWriteRunner } from '../../src/lib/storage/write-runner.js';
 import { createTestDeps } from '../helpers/create-test-storage.js';
 
 describe('createIdeasStore', () => {
-  let deps, queue, ideas;
+  let deps, writer, ideas;
 
   beforeEach(() => {
     deps = createTestDeps();
-    queue = createMutationQueue(deps);
-    ideas = createIdeasStore(deps, queue);
+    writer = createWriteRunner(deps);
+    ideas = createIdeasStore(deps, writer);
   });
 
   it('save creates idea with normalized fields', async () => {
@@ -46,8 +46,6 @@ describe('createIdeasStore', () => {
       { id: 'i1', categories: ['work', 'personal'], category: 'work', text: '', tags: [], priority: '', createdAt: 1, archived: false, hidden: false, pinned: false, userId: 'test-user' },
       { id: 'i2', categories: ['work'], category: 'work', text: '', tags: [], priority: '', createdAt: 2, archived: false, hidden: false, pinned: false, userId: 'test-user' },
     ]);
-    // Make cache valid
-    deps.localStorage.setItem('ideas_v1_cache_ts', Date.now().toString());
     const cats = await ideas.getUniqueCategories();
     expect(cats).toContain('work');
     expect(cats).toContain('personal');

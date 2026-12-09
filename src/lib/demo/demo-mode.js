@@ -13,9 +13,47 @@ export function startDemo() {
   window.location.href = '/index.html';
 }
 
+/** Prefix of the sessionStorage keys that hold the demo visitor's edits. */
+export const DEMO_STATE_PREFIX = 'bot_demo_v1:';
+
+/** Remove every saved demo edit (keeps the demo mode flag). */
+export function clearDemoState() {
+  const keys = [];
+  for (let i = 0; i < sessionStorage.length; i++) {
+    const key = sessionStorage.key(i);
+    if (key && key.startsWith(DEMO_STATE_PREFIX)) keys.push(key);
+  }
+  keys.forEach((key) => sessionStorage.removeItem(key));
+}
+
+/** Start the demo again from the seed data. */
+export function resetDemo({ reload = () => window.location.reload() } = {}) {
+  clearDemoState();
+  reload();
+}
+
 /** Exit demo mode (called before real sign-in) */
 export function exitDemo() {
   sessionStorage.removeItem(DEMO_KEY);
+  clearDemoState();
+}
+
+/**
+ * The Account page has nothing to show a demo visitor, so in demo mode
+ * every Account link becomes a "Sign in" link.
+ */
+export function markDemoNav() {
+  if (!isDemo()) return;
+  document.querySelectorAll('a[href="account.html"], a[href="/account.html"]').forEach((link) => {
+    link.setAttribute('href', '/signin.html');
+    if (link.hasAttribute('aria-label')) link.setAttribute('aria-label', 'Sign in');
+    const label = link.querySelector('.bottom-nav__label');
+    if (label) {
+      label.textContent = 'Sign in';
+    } else if (link.children.length === 0) {
+      link.textContent = 'Sign in';
+    }
+  });
 }
 
 /** Inject a "Demo Mode" banner at the top of the page */
@@ -28,6 +66,7 @@ export function injectDemoBanner() {
   banner.innerHTML = `
     <span>Demo Mode</span>
     <a href="/signin.html">Sign up for full experience &rarr;</a>
+    <button type="button">Reset demo</button>
   `;
   banner.setAttribute('style', [
     'position: fixed',
@@ -54,7 +93,21 @@ export function injectDemoBanner() {
     'font-weight: 500',
   ].join(';'));
 
+  const resetButton = banner.querySelector('button');
+  resetButton.setAttribute('style', [
+    'background: transparent',
+    'border: 1px solid #18182d',
+    'border-radius: 999px',
+    'padding: 1px 10px',
+    'color: #18182d',
+    'font: inherit',
+    'font-weight: 500',
+    'cursor: pointer',
+  ].join(';'));
+  resetButton.addEventListener('click', () => resetDemo());
+
   document.body.prepend(banner);
+  markDemoNav();
 
   // Push page content down so nothing hides behind the banner
   document.body.style.paddingTop = banner.offsetHeight + 'px';

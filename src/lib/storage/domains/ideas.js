@@ -2,10 +2,6 @@ import { createDomainStore } from '../domain-store.js';
 import { normalizeCategories } from '../../utils.js';
 
 const COLLECTION = 'ideas';
-const CACHE_KEY = 'ideas_v1_cache';
-const CACHE_TS_KEY = 'ideas_v1_cache_ts';
-const CACHE_TTL = 5 * 60 * 1000;
-const WRITE_DEBOUNCE = 150;
 
 function normalizeIdeaObject(source = {}, fallbackId) {
   const data = source || {};
@@ -35,26 +31,22 @@ function normalizeIdeaObject(source = {}, fallbackId) {
   };
 }
 
-export function createIdeasStore(deps, mutationQueue) {
+export function createIdeasStore(deps, writer) {
   const { firestore, auth, perfMonitor } = deps;
 
   const store = createDomainStore({
     collectionName: COLLECTION,
-    localCacheKey: CACHE_KEY,
-    localTimestampKey: CACHE_TS_KEY,
-    cacheTTL: CACHE_TTL,
     normalize: normalizeIdeaObject,
     serialize: (item) => item,
     sortFn: (a, b) => a.createdAt - b.createdAt,
     emitCachedOnSubscribe: true,
-    writeDebounce: WRITE_DEBOUNCE,
   }, deps);
 
   const collectionRef = firestore.collection(COLLECTION);
 
   // --- Mutation executors ---
 
-  mutationQueue.register('saveIdea', async (payload) => {
+  writer.register('saveIdea', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     const firestorePayload = { ...payload };
     if (typeof firestorePayload.createdAt === 'number') {
@@ -64,7 +56,7 @@ export function createIdeasStore(deps, mutationQueue) {
     perfMonitor.trackWrite(1);
   });
 
-  mutationQueue.register('setIdeaArchived', async (payload) => {
+  writer.register('setIdeaArchived', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     const update = { archived: payload.archived };
     if (payload.archived) update.pinned = false;
@@ -72,7 +64,7 @@ export function createIdeasStore(deps, mutationQueue) {
     perfMonitor.trackWrite(1);
   });
 
-  mutationQueue.register('setIdeaHidden', async (payload) => {
+  writer.register('setIdeaHidden', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     const update = { hidden: payload.hidden };
     if (payload.hidden) update.pinned = false;
@@ -80,13 +72,13 @@ export function createIdeasStore(deps, mutationQueue) {
     perfMonitor.trackWrite(1);
   });
 
-  mutationQueue.register('setIdeaPinned', async (payload) => {
+  writer.register('setIdeaPinned', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     await firestore.updateDoc(docRef, { pinned: payload.pinned });
     perfMonitor.trackWrite(1);
   });
 
-  mutationQueue.register('setIdeaCategories', async (payload) => {
+  writer.register('setIdeaCategories', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     await firestore.updateDoc(docRef, {
       category: payload.category,
@@ -95,13 +87,13 @@ export function createIdeasStore(deps, mutationQueue) {
     perfMonitor.trackWrite(1);
   });
 
-  mutationQueue.register('deleteIdea', async (payload) => {
+  writer.register('deleteIdea', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     await firestore.deleteDoc(docRef);
     perfMonitor.trackWrite(1);
   });
 
-  mutationQueue.register('updateIdeaText', async (payload) => {
+  writer.register('updateIdeaText', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     const update = { text: payload.text };
     if (payload.tags !== undefined) update.tags = payload.tags;
@@ -109,7 +101,7 @@ export function createIdeasStore(deps, mutationQueue) {
     perfMonitor.trackWrite(1);
   });
 
-  mutationQueue.register('updateIdeaPriority', async (payload) => {
+  writer.register('updateIdeaPriority', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
     await firestore.updateDoc(docRef, { priority: payload.priority });
     perfMonitor.trackWrite(1);
@@ -137,7 +129,7 @@ export function createIdeasStore(deps, mutationQueue) {
       userId,
     };
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'saveIdea',
       payload,
       userId,
@@ -161,7 +153,7 @@ export function createIdeasStore(deps, mutationQueue) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'setIdeaArchived',
       payload: { id, archived },
       userId,
@@ -184,7 +176,7 @@ export function createIdeasStore(deps, mutationQueue) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'setIdeaHidden',
       payload: { id, hidden },
       userId,
@@ -207,7 +199,7 @@ export function createIdeasStore(deps, mutationQueue) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'setIdeaPinned',
       payload: { id, pinned },
       userId,
@@ -228,7 +220,7 @@ export function createIdeasStore(deps, mutationQueue) {
     const categories = normalizeCategories(categoryArray);
     const category = categories[0] || '';
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'setIdeaCategories',
       payload: { id, category, categories },
       userId,
@@ -249,7 +241,7 @@ export function createIdeasStore(deps, mutationQueue) {
     const payload = { id, text };
     if (tags !== undefined) payload.tags = tags;
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'updateIdeaText',
       payload,
       userId,
@@ -272,7 +264,7 @@ export function createIdeasStore(deps, mutationQueue) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'updateIdeaPriority',
       payload: { id, priority },
       userId,
@@ -295,7 +287,7 @@ export function createIdeasStore(deps, mutationQueue) {
     const deletedItem = cached.find((i) => i.id === id);
     const deletedCategories = deletedItem?.categories || [];
 
-    await mutationQueue.run({
+    await writer.run({
       type: 'deleteIdea',
       payload: { id },
       userId,

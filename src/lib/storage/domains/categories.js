@@ -27,8 +27,10 @@ function normalizePaletteSettings(source) {
   return normalized;
 }
 
-const categoryDocId = (category) =>
-  encodeURIComponent((category || '').trim().toLowerCase());
+// categorySettings is a top-level collection, so doc ids carry the userId.
+// Without it, two users who style the same category name share one doc id.
+export const categoryDocId = (userId, category) =>
+  `${userId}_${encodeURIComponent((category || '').trim().toLowerCase())}`;
 
 export function createCategoriesStore(deps) {
   const { firestore, auth, localStorage, perfMonitor, emitEvent } = deps;
@@ -37,6 +39,9 @@ export function createCategoriesStore(deps) {
 
   let categorySettingsCache = null;
   let firestoreAllowed = true;
+  // Docs written before ids were user-scoped (e.g. categorySettings/work).
+  // Key: lower-case category name. Value: legacy doc id. Filled from reads.
+  const legacyDocIds = new Map();
 
   // --- Cross-store wiring (set externally by createStorage) ---
   let getIdeasForRename = null;
@@ -96,6 +101,56 @@ export function createCategoriesStore(deps) {
     return false;
   }
 
+  // --- Legacy doc migration ---
+
+  let legacyLoaded = false;
+
+  // Build the palette from a userId query snapshot and rebuild legacyDocIds.
+  // When a scoped doc and a legacy doc have the same name, the scoped doc
+  // wins (it holds the newer value), whatever order Firestore returns them in.
+  function readSettingsSnapshot(snapshot, userId) {
+    const settings = {};
+    const fromScoped = new Set();
+    legacyDocIds.clear();
+    snapshot.forEach(docSnap => {
+      const data = docSnap.data() || {};
+      const name = (data.name || data.label || data.category || docSnap.id || '').trim();
+      if (!name) return;
+      const isScoped = docSnap.id.startsWith(`${userId}_`);
+      if (!isScoped) legacyDocIds.set(name.toLowerCase(), docSnap.id);
+      if (!isScoped && fromScoped.has(name)) return;
+      if (isScoped) fromScoped.add(name);
+      const entry = {};
+      const storedColour = typeof data.color === 'string' ? data.color.trim().toLowerCase() : '';
+      if (storedColour) entry.color = storedColour;
+      if (typeof data.visible === 'boolean') entry.visible = data.visible;
+      settings[name] = entry;
+    });
+    legacyLoaded = true;
+    return settings;
+  }
+
+  // Delete the pre-scoping doc for this name, after the scoped doc is written.
+  // The doc came from a userId query, so it belongs to the current user.
+  // The map is loaded on demand: a valid local cache means no read may have
+  // happened on this page yet. A failure here is logged only, so it never
+  // trips the permission-denied circuit breaker.
+  async function deleteLegacyDoc(userId, name) {
+    const key = (name || '').trim().toLowerCase();
+    try {
+      if (!legacyLoaded) {
+        const q = firestore.query(collectionRef, firestore.where('userId', '==', userId));
+        readSettingsSnapshot(await firestore.getDocs(q), userId);
+      }
+      const legacyId = legacyDocIds.get(key);
+      if (!legacyId) return;
+      await firestore.deleteDoc(firestore.doc(collectionRef, legacyId));
+      legacyDocIds.delete(key);
+    } catch (error) {
+      console.warn('[categories] Could not remove legacy category doc:', error);
+    }
+  }
+
   // --- Firestore fetch ---
 
   async function fetchFromFirestore() {
@@ -110,17 +165,7 @@ export function createCategoriesStore(deps) {
     const snapshot = await firestore.getDocs(q);
     perfMonitor.trackRead(snapshot.size);
 
-    const settings = {};
-    snapshot.forEach(docSnap => {
-      const data = docSnap.data() || {};
-      const name = (data.name || data.label || data.category || docSnap.id || '').trim();
-      if (!name) return;
-      const entry = {};
-      const storedColour = typeof data.color === 'string' ? data.color.trim().toLowerCase() : '';
-      if (storedColour) entry.color = storedColour;
-      if (typeof data.visible === 'boolean') entry.visible = data.visible;
-      settings[name] = entry;
-    });
+    const settings = readSettingsSnapshot(snapshot, userId);
 
     const normalized = normalizePaletteSettings(settings);
     categorySettingsCache = normalized;
@@ -203,7 +248,7 @@ export function createCategoriesStore(deps) {
 
     if (firestoreAllowed) {
       try {
-        const docRef = firestore.doc(collectionRef, categoryDocId(name));
+        const docRef = firestore.doc(collectionRef, categoryDocId(userId, name));
         const payload = { userId, name };
         if (categorySettingsCache[name]?.color) {
           payload.color = categorySettingsCache[name].color;
@@ -221,6 +266,7 @@ export function createCategoriesStore(deps) {
           payload.color = normalizedColor;
           await firestore.setDoc(docRef, payload, { merge: true });
         }
+        await deleteLegacyDoc(userId, name);
       } catch (error) {
         if (!handlePermissionError(error)) {
           console.warn('Unable to sync category color to Firestore (using localStorage only):', error);
@@ -250,7 +296,7 @@ export function createCategoriesStore(deps) {
 
     if (firestoreAllowed) {
       try {
-        const docRef = firestore.doc(collectionRef, categoryDocId(name));
+        const docRef = firestore.doc(collectionRef, categoryDocId(userId, name));
         const payload = { userId, name, visible };
         if (categorySettingsCache[name]?.color) {
           payload.color = categorySettingsCache[name].color;
@@ -260,6 +306,7 @@ export function createCategoriesStore(deps) {
         } else {
           await firestore.setDoc(docRef, payload, { merge: true });
         }
+        await deleteLegacyDoc(userId, name);
       } catch (error) {
         if (!handlePermissionError(error)) {
           console.warn('Unable to update category visibility (using local cache only):', error);
@@ -274,9 +321,12 @@ export function createCategoriesStore(deps) {
     const name = (category || '').trim();
     if (!name) return;
 
-    const docRef = firestore.doc(collectionRef, categoryDocId(name));
     try {
-      await firestore.deleteDoc(docRef);
+      const userId = await auth.getCurrentUserId();
+      if (userId) {
+        await firestore.deleteDoc(firestore.doc(collectionRef, categoryDocId(userId, name)));
+        await deleteLegacyDoc(userId, name);
+      }
     } catch (error) {
       console.warn('Unable to remove category setting', error);
     }
@@ -296,7 +346,7 @@ export function createCategoriesStore(deps) {
       return { updatedIdeas: 0 };
     }
 
-    const ideas = getIdeasForRename?.() || [];
+    const ideas = (await getIdeasForRename?.()) || [];
     const matching = ideas.filter(idea => {
       const categories = idea.categories || (idea.category ? [idea.category] : []);
       return categories.some(cat => (cat || '').trim().toLowerCase() === current.toLowerCase());
@@ -331,33 +381,26 @@ export function createCategoriesStore(deps) {
       }
     }
 
-    // Migrate category setting doc
-    const oldRef = firestore.doc(collectionRef, categoryDocId(current));
-    const newRef = firestore.doc(collectionRef, categoryDocId(next));
-    let preservedColor = '';
-    let newRefHasColor = false;
+    // Migrate category setting doc. Read the color from the local cache, not
+    // with getDoc: firestore.rules refuse a read of a doc that does not exist.
+    ensureCache();
+    const preservedColor = (categorySettingsCache[current]?.color || '').trim().toLowerCase();
+    const newRefHasColor = Boolean(categorySettingsCache[next]?.color);
+    const hadOldEntry = Object.prototype.hasOwnProperty.call(categorySettingsCache, current);
     try {
-      const [oldSnapshot, newSnapshot] = await Promise.all([
-        firestore.getDoc(oldRef),
-        firestore.getDoc(newRef),
-      ]);
-      if (oldSnapshot.exists()) {
-        preservedColor = (oldSnapshot.data()?.color || '').trim().toLowerCase();
-      }
-      if (newSnapshot.exists()) {
-        const existingColour = (newSnapshot.data()?.color || '').trim();
-        newRefHasColor = Boolean(existingColour);
-        if (!preservedColor && existingColour) {
-          preservedColor = existingColour.toLowerCase();
+      const userId = await auth.getCurrentUserId();
+      if (userId) {
+        const oldRef = firestore.doc(collectionRef, categoryDocId(userId, current));
+        const newRef = firestore.doc(collectionRef, categoryDocId(userId, next));
+        const payload = { userId, name: next };
+        if (preservedColor && !newRefHasColor) {
+          payload.color = preservedColor;
         }
-      }
-      const payload = { name: next };
-      if (preservedColor && !newRefHasColor) {
-        payload.color = preservedColor;
-      }
-      await firestore.setDoc(newRef, payload, { merge: true });
-      if (oldSnapshot.exists()) {
-        await firestore.deleteDoc(oldRef);
+        await firestore.setDoc(newRef, payload, { merge: true });
+        if (hadOldEntry) {
+          await firestore.deleteDoc(oldRef);
+        }
+        await deleteLegacyDoc(userId, current);
       }
     } catch (error) {
       console.warn('Unable to migrate category settings during rename', error);
@@ -408,17 +451,7 @@ export function createCategoriesStore(deps) {
 
       const q = firestore.query(collectionRef, firestore.where('userId', '==', userId));
       unsubscribe = firestore.onSnapshot(q, (snapshot) => {
-        const settings = {};
-        snapshot.forEach(docSnap => {
-          const data = docSnap.data() || {};
-          const name = (data.name || data.label || data.category || docSnap.id || '').trim();
-          if (!name) return;
-          const entry = {};
-          const storedColour = typeof data.color === 'string' ? data.color.trim().toLowerCase() : '';
-          if (storedColour) entry.color = storedColour;
-          if (typeof data.visible === 'boolean') entry.visible = data.visible;
-          settings[name] = entry;
-        });
+        const settings = readSettingsSnapshot(snapshot, userId);
 
         const normalized = normalizePaletteSettings(settings);
         categorySettingsCache = normalized;

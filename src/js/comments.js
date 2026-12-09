@@ -4,11 +4,8 @@
  * Supports inline expansion on mobile and detail pane on desktop
  */
 
-import { storage } from '../lib/storage/index.js';
-import { isDemo } from '../lib/demo/demo-mode.js';
-import { getDemoStorage } from '../lib/demo/demo-storage.js';
-const activeStorage = isDemo() ? getDemoStorage() : storage;
-const { threadNotes } = activeStorage;
+import { getActiveStorage } from '../lib/storage/active-storage.js';
+const { comments } = getActiveStorage();
 import { escapeHtml, formatTime } from '../lib/utils.js';
 import { showToast } from '../lib/toast.js';
 import { initSwipeGestures, cleanupSwipeGestures } from './idea-bubble.js';
@@ -45,7 +42,7 @@ function isDesktop() {
 /**
  * Initialize the thread notes module
  */
-export function initThreadNotes() {
+export function initComments() {
     if (isInitialized) return;
     isInitialized = true;
 
@@ -53,7 +50,7 @@ export function initThreadNotes() {
     if (!document.getElementById('thread-notes-styles')) {
         const style = document.createElement('style');
         style.id = 'thread-notes-styles';
-        style.textContent = getThreadNotesStyles();
+        style.textContent = getCommentsStyles();
         document.head.appendChild(style);
     }
 
@@ -115,16 +112,16 @@ export function attachThread(ideaEl, ideaId) {
         <div class="thread-input-row">
             <textarea
                 class="thread-input"
-                placeholder="Add a note..."
+                placeholder="Add a comment..."
                 rows="1"
                 data-thread-input="${ideaId}"
-                aria-label="Add a note to this idea"
+                aria-label="Add a comment to this idea"
             ></textarea>
             <button 
                 type="button" 
                 class="thread-send-btn" 
                 data-thread-send="${ideaId}"
-                aria-label="Add note"
+                aria-label="Add comment"
             >${sendIcon}</button>
         </div>
     `;
@@ -140,7 +137,7 @@ export function attachThread(ideaEl, ideaId) {
     // Initialize state
     threadStates.set(ideaId, {
         isOpen: false,
-        notes: threadNotes.getCached(ideaId),
+        notes: comments.getCached(ideaId),
         unsubscribe: null,
         container: threadContainer
     });
@@ -156,13 +153,13 @@ export function attachThread(ideaEl, ideaId) {
  * Update the note count badge on the thread button
  */
 export function updateNoteCount(ideaEl, ideaId) {
-    const count = threadNotes.getCount(ideaId);
+    const count = comments.getCount(ideaId);
     const btn = ideaEl.querySelector(`.idea-thread[data-thread-id="${ideaId}"]`);
     if (!btn) return;
 
     btn.dataset.count = count.toString();
-    btn.title = count > 0 ? `${count} note${count !== 1 ? 's' : ''}` : 'Add notes';
-    btn.setAttribute('aria-label', count > 0 ? `Thread notes (${count})` : 'Thread notes');
+    btn.title = count > 0 ? `${count} comment${count !== 1 ? 's' : ''}` : 'Add comments';
+    btn.setAttribute('aria-label', count > 0 ? `Comments (${count})` : 'Comments');
 
     // Update or create inline badge span
     let badge = btn.querySelector('.thread-count-badge');
@@ -237,7 +234,7 @@ async function handleSubmit(ideaEl, ideaId) {
     if (sendBtn) sendBtn.disabled = true;
 
     try {
-        await threadNotes.add(ideaId, text);
+        await comments.add(ideaId, text);
 
         // Clear input on success
         if (input) {
@@ -247,8 +244,8 @@ async function handleSubmit(ideaEl, ideaId) {
 
         // Note count will update via subscription
     } catch (error) {
-        console.error('[ThreadNotes] Failed to add note:', error);
-        showToast('Failed to add note. Please try again.', { tone: 'error' });
+        console.error('[Comments] Failed to add comment:', error);
+        showToast('Failed to add comment. Please try again.', { tone: 'error' });
     } finally {
         if (input) input.disabled = false;
         if (sendBtn) sendBtn.disabled = false;
@@ -269,11 +266,11 @@ export function openThread(ideaId) {
     // Show loading state
     const contentEl = state.container.querySelector(`[data-thread-content="${ideaId}"]`);
     if (contentEl) {
-        contentEl.innerHTML = '<div class="thread-loading">Loading notes...</div>';
+        contentEl.innerHTML = '<div class="thread-loading">Loading comments...</div>';
     }
 
     // Subscribe to notes
-    state.unsubscribe = threadNotes.subscribe(
+    state.unsubscribe = comments.subscribe(
         ideaId,
         (notes) => {
             state.notes = notes;
@@ -284,9 +281,9 @@ export function openThread(ideaId) {
             if (ideaEl) updateNoteCount(ideaEl, ideaId);
         },
         (error) => {
-            console.error('[ThreadNotes] Subscription error:', error);
+            console.error('[Comments] Subscription error:', error);
             if (contentEl) {
-                contentEl.innerHTML = '<div class="thread-error">Unable to load notes</div>';
+                contentEl.innerHTML = '<div class="thread-error">Unable to load comments</div>';
             }
         }
     );
@@ -437,7 +434,7 @@ function renderNotes(ideaId, notes) {
     cleanupSwipeGestures(contentEl);
 
     if (!notes || notes.length === 0) {
-        contentEl.innerHTML = '<div class="thread-empty">No notes yet. Add one below.</div>';
+        contentEl.innerHTML = '<div class="thread-empty">No comments yet. Add one below.</div>';
         return;
     }
 
@@ -455,13 +452,13 @@ function renderNotes(ideaId, notes) {
         const actions = document.createElement('div');
         actions.className = 'swipe-actions';
         actions.innerHTML = `
-            <button type="button" class="swipe-btn swipe-btn--edit" data-edit-idea="${note.id}" aria-label="Edit note">
+            <button type="button" class="swipe-btn swipe-btn--edit" data-edit-idea="${note.id}" aria-label="Edit comment">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
                 </svg>
             </button>
-            <button type="button" class="swipe-btn swipe-btn--delete" data-del-idea="${note.id}" aria-label="Delete note">
+            <button type="button" class="swipe-btn swipe-btn--delete" data-del-idea="${note.id}" aria-label="Delete comment">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="3 6 5 6 21 6"></polyline>
                     <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -495,27 +492,27 @@ function renderNotes(ideaId, notes) {
             const noteId = row?.dataset?.noteId;
             const rowIdeaId = row?.dataset?.ideaId;
             if (!noteId || !rowIdeaId) return;
-            const confirmed = await showConfirmDialog('Delete this note?');
+            const confirmed = await showConfirmDialog('Delete this comment?');
             if (!confirmed) return;
             row.style.opacity = '0.5';
             row.style.pointerEvents = 'none';
             try {
-                await threadNotes.delete(rowIdeaId, noteId);
-                showToast('Note deleted', {
+                await comments.delete(rowIdeaId, noteId);
+                showToast('Comment deleted', {
                     timeout: 5000,
                     action: {
                         label: 'Undo',
                         onClick: async () => {
                             // Re-add note (find from before-delete state if possible)
-                            showToast('Cannot undo — note removed', { timeout: 2000 });
+                            showToast('Cannot undo — comment removed', { timeout: 2000 });
                         }
                     }
                 });
             } catch (err) {
-                console.error('Failed to delete note:', err);
+                console.error('[Comments] Failed to delete comment:', err);
                 row.style.opacity = '';
                 row.style.pointerEvents = '';
-                showToast('Failed to delete note', { tone: 'error' });
+                showToast('Failed to delete comment', { tone: 'error' });
             }
         },
     });
@@ -538,7 +535,7 @@ function openNoteInlineEditor(row, ideaId, noteId) {
     const editor = document.createElement('div');
     editor.className = 'thread-note-inline-edit';
     editor.innerHTML = `
-        <textarea class="thread-note-edit-input" rows="2" aria-label="Edit note text">${escapeHtml(originalText)}</textarea>
+        <textarea class="thread-note-edit-input" rows="2" aria-label="Edit comment text">${escapeHtml(originalText)}</textarea>
         <div class="thread-note-edit-actions">
             <button type="button" class="thread-note-edit-save">Save</button>
             <button type="button" class="thread-note-edit-cancel">Cancel</button>
@@ -562,12 +559,12 @@ function openNoteInlineEditor(row, ideaId, noteId) {
         if (!newText || newText === originalText) { closeEditor(); return; }
 
         try {
-            await threadNotes.update(ideaId, noteId, newText);
+            await comments.update(ideaId, noteId, newText);
             textEl.textContent = newText;
-            showToast('Note updated', { timeout: 1500 });
+            showToast('Comment updated', { timeout: 1500 });
         } catch (err) {
-            console.error('Failed to update note:', err);
-            showToast('Failed to update note', { tone: 'error' });
+            console.error('[Comments] Failed to update comment:', err);
+            showToast('Failed to update comment', { tone: 'error' });
         }
         closeEditor();
     });
@@ -585,7 +582,7 @@ function openNoteInlineEditor(row, ideaId, noteId) {
 /**
  * Get the inline CSS styles for thread notes
  */
-function getThreadNotesStyles() {
+function getCommentsStyles() {
     return `
         /* Inline Thread Notes (X.com style) */
         .thread-notes {
@@ -843,7 +840,7 @@ function getThreadNotesStyles() {
 /**
  * Cleanup all thread subscriptions (call on page unload)
  */
-export function cleanupThreadNotes() {
+export function cleanupComments() {
     threadStates.forEach((state, ideaId) => {
         if (state.unsubscribe) {
             state.unsubscribe();

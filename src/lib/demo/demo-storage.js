@@ -7,11 +7,38 @@ import {
   SEED_THREAD_NOTES,
   SEED_TODOS,
 } from './seed-data.js';
+import { DEMO_STATE_PREFIX } from './demo-mode.js';
 
 let instance = null;
 
-function createMemoryStore(initialItems, { sortFn } = {}) {
-  let items = [...initialItems];
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isList = (v) => Array.isArray(v);
+const isLayout = (v) => isPlainObject(v) && Array.isArray(v.cards) && Array.isArray(v.headers);
+
+// Demo edits live in sessionStorage, so they survive MPA page navigation
+// inside the tab. Missing, unparsable or wrong-shape state (e.g. after a
+// seed change) falls back to the seed data, so a page can never get stuck.
+function loadDemoState(key, seed, isValid) {
+  try {
+    const stored = globalThis.sessionStorage?.getItem(DEMO_STATE_PREFIX + key);
+    if (!stored) return seed;
+    const parsed = JSON.parse(stored);
+    return isValid(parsed) ? parsed : seed;
+  } catch {
+    return seed;
+  }
+}
+
+function saveDemoState(key, value) {
+  try {
+    globalThis.sessionStorage?.setItem(DEMO_STATE_PREFIX + key, JSON.stringify(value));
+  } catch {
+    // Quota or private mode: keep the in-memory copy only.
+  }
+}
+
+function createMemoryStore(initialItems, { sortFn, persistKey } = {}) {
+  let items = [...(persistKey ? loadDemoState(persistKey, initialItems, isList) : initialItems)];
   const listeners = new Set();
 
   function sorted(arr) {
@@ -19,6 +46,7 @@ function createMemoryStore(initialItems, { sortFn } = {}) {
   }
 
   function notify() {
+    if (persistKey) saveDemoState(persistKey, items);
     const snapshot = [...items];
     for (const cb of listeners) cb(snapshot);
   }
@@ -80,6 +108,7 @@ function createMemoryStore(initialItems, { sortFn } = {}) {
 function createDemoIdeas() {
   const store = createMemoryStore(SEED_IDEAS, {
     sortFn: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+    persistKey: 'ideas',
   });
 
   function setArchived(id, archived) {
@@ -132,10 +161,11 @@ function createDemoIdeas() {
 }
 
 function createDemoCategories() {
-  let palette = { ...SEED_CATEGORY_PALETTE };
+  let palette = { ...loadDemoState('categories', SEED_CATEGORY_PALETTE, isPlainObject) };
   const listeners = new Set();
 
   function notify() {
+    saveDemoState('categories', palette);
     for (const cb of listeners) cb({ ...palette });
   }
 
@@ -199,7 +229,7 @@ function createDemoCategories() {
 }
 
 function createDemoCanvas() {
-  let layout = JSON.parse(JSON.stringify(SEED_CANVAS_LAYOUT));
+  let layout = JSON.parse(JSON.stringify(loadDemoState('canvas', SEED_CANVAS_LAYOUT, isLayout)));
   const listeners = new Set();
 
   function notify() {
@@ -218,17 +248,19 @@ function createDemoCanvas() {
 
   function save(newLayout) {
     layout = JSON.parse(JSON.stringify(newLayout));
+    saveDemoState('canvas', layout);
     return Promise.resolve();
   }
 
   return { load, save, subscribe };
 }
 
-function createDemoThreadNotes() {
-  const threads = JSON.parse(JSON.stringify(SEED_THREAD_NOTES));
+function createDemoComments() {
+  const threads = JSON.parse(JSON.stringify(loadDemoState('comments', SEED_THREAD_NOTES, isPlainObject)));
   const listenersByIdea = new Map();
 
   function notifyIdea(ideaId) {
+    saveDemoState('comments', threads);
     const notes = threads[ideaId] || [];
     const listeners = listenersByIdea.get(ideaId);
     if (listeners) {
@@ -294,11 +326,21 @@ export function getDemoStorage() {
 
   const ideas = createDemoIdeas();
   const categories = createDemoCategories();
-  const pageNotes = createMemoryStore(SEED_PAGE_NOTES, {
+  const pageNotesBase = createMemoryStore(SEED_PAGE_NOTES, {
     sortFn: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0),
+    persistKey: 'pageNotes',
   });
+  // Match the production pageNotes.save signature and timestamp rule.
+  const pageNotes = {
+    ...pageNotesBase,
+    save: (note, { preserveTimestamp = false } = {}) => pageNotesBase.save({
+      ...note,
+      updatedAt: preserveTimestamp ? (note.updatedAt ?? Date.now()) : Date.now(),
+    }),
+  };
   const noteFoldersBase = createMemoryStore(SEED_NOTE_FOLDERS, {
     sortFn: (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
+    persistKey: 'noteFolders',
   });
   const noteFolders = {
     ...noteFoldersBase,
@@ -306,15 +348,16 @@ export function getDemoStorage() {
     delete: async (id) => {
       const notesInFolder = pageNotes.getCached().filter((n) => n.folderId === id);
       for (const note of notesInFolder) {
-        await pageNotes.save({ ...note, folderId: null });
+        await pageNotes.save({ ...note, folderId: null }, { preserveTimestamp: true });
       }
       return noteFoldersBase.delete(id);
     },
   };
   const canvas = createDemoCanvas();
-  const threadNotes = createDemoThreadNotes();
+  const comments = createDemoComments();
   const todosBase = createMemoryStore(SEED_TODOS, {
     sortFn: (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
+    persistKey: 'todos',
   });
   const todos = {
     subscribe: todosBase.subscribe,
@@ -333,18 +376,34 @@ export function getDemoStorage() {
   ideas.onCategoriesOrphaned = (cats) => categories.cleanupUnused(cats);
   categories.getIdeasForRename = () => ideas.getCached();
 
+  // Like production renameCategory: rename the category on every idea that
+  // has it, then move the palette entry (color and visibility).
+  const renamePaletteEntry = categories.renameCategory;
+  categories.renameCategory = async (currentName, nextName) => {
+    const current = (currentName || '').trim();
+    const next = (nextName || '').trim();
+    if (!current || !next || current === next) return { updatedIdeas: 0 };
+    let updatedIdeas = 0;
+    ideas.updateCache((items) => items.map((idea) => {
+      const cats = idea.categories || (idea.category ? [idea.category] : []);
+      if (!cats.includes(current)) return idea;
+      updatedIdeas += 1;
+      const updated = [...new Set(cats.map((c) => (c === current ? next : c)))];
+      return { ...idea, categories: updated, category: updated[0] || '' };
+    }));
+    await renamePaletteEntry(current, next);
+    return { updatedIdeas };
+  };
+
   instance = {
     ideas,
     categories,
     pageNotes,
     noteFolders,
     canvas,
-    threadNotes,
+    comments,
     todos,
-    mutations: {
-      getPendingCount: () => 0,
-      flush: () => Promise.resolve(),
-    },
+    replayLegacyQueue: () => Promise.resolve(0),
   };
 
   return instance;

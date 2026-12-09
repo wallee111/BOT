@@ -3513,118 +3513,34 @@ button.category-pill:focus-visible {
 }
 
 /* ══════════════════════════════════════════════════════════════════
-   Capture FAB + Overlay
+   Quick Capture Bar (top of the dashboard)
+   Replaced the floating + button and capture overlay in 2026-10.
    ══════════════════════════════════════════════════════════════════ */
 
-.capture-fab {
-    position: fixed;
-    bottom: 100px;
-    left: 20px;
-    z-index: 50;
-    width: 56px;
-    height: 56px;
-    border-radius: var(--md-sys-shape-corner-large);
-    background: var(--md-sys-color-primary);
-    color: var(--md-sys-color-on-primary);
-    border: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    box-shadow: var(--md-sys-elevation-3);
-    transition: transform var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard),
-                box-shadow var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard),
-                opacity var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
-}
-
-.capture-fab:hover {
-    box-shadow: var(--md-sys-elevation-4);
-    transform: scale(1.05);
-}
-
-.capture-fab:active {
-    box-shadow: var(--md-sys-elevation-2);
-    transform: scale(0.95);
-}
-
-.capture-fab.is-hidden {
-    opacity: 0;
-    transform: scale(0.6);
-    pointer-events: none;
-}
-
-/* Desktop: bottom-left with sidebar offset */
-@media (min-width: 1024px) {
-    .capture-fab {
-        bottom: 32px;
-        left: calc(var(--sidebar-width, 240px) + 32px);
-    }
-}
-
-/* ── Capture Overlay ───────────────────────────────────────────── */
-
-.capture-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 100;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard);
-}
-
-.capture-overlay[hidden] {
-    display: none;
-}
-
-.capture-overlay.is-open {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.capture-overlay__backdrop {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.5);
-}
-
-.capture-overlay__sheet {
-    position: relative;
-    z-index: 1;
+.quick-capture {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding: 0.75rem;
     background: var(--md-sys-color-surface-container);
-    border-radius: var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0;
-    padding: 1.25rem 1rem;
-    max-height: 70vh;
-    overflow-y: auto;
-    box-shadow: var(--md-sys-elevation-3);
-    transform: translateY(100%);
-    transition: transform var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: var(--md-sys-shape-corner-large);
+    box-shadow: var(--md-sys-elevation-1);
+    transition: border-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
 }
 
-.capture-overlay.is-open .capture-overlay__sheet {
-    transform: translateY(0);
+.quick-capture.is-active {
+    border-color: var(--md-sys-color-primary);
 }
 
-/* Desktop: centered card instead of bottom sheet */
-@media (min-width: 1024px) {
-    .capture-overlay {
-        justify-content: center;
-        align-items: center;
-    }
+.quick-capture .capture-form__input {
+    min-height: 48px;
+    font-family: inherit;
+}
 
-    .capture-overlay__sheet {
-        border-radius: var(--md-sys-shape-corner-extra-large);
-        max-width: 560px;
-        width: 100%;
-        max-height: 50vh;
-        transform: translateY(40px) scale(0.95);
-    }
-
-    .capture-overlay.is-open .capture-overlay__sheet {
-        transform: translateY(0) scale(1);
-    }
+/* Category and send controls appear only while the bar is in use */
+.quick-capture:not(.is-active) .capture-form__tools {
+    display: none;
 }
 
 /* ── Capture Form ──────────────────────────────────────────────── */
@@ -3899,13 +3815,16 @@ button.category-pill:focus-visible {
 @media (min-width: 900px) {
     .dash-row--todo-pinned {
         flex-direction: row;
+        flex-wrap: wrap;
         gap: 1.5rem;
     }
     .dash-row--todo-pinned .dash-row__col--todo {
         flex: 0 0 320px;
     }
+    /* Wraps under the to-do list when the dashboard column is narrow
+       (e.g. next to the desktop detail pane) instead of collapsing to 0px. */
     .dash-row--todo-pinned .dash-row__col--pinned {
-        flex: 1 1 auto;
+        flex: 1 1 280px;
     }
 }
 

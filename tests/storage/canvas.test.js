@@ -32,6 +32,24 @@ describe('createCanvasStore', () => {
     expect(stored.cards[0].categoryName).toBe('work');
   });
 
+  it('save writes userId immediately (no internal debounce)', async () => {
+    await canvas.save({
+      cards: [{ categoryName: 'work', x: 1, y: 2, width: 100, bodyHeight: 50 }],
+      headers: [], viewport: { panX: 0, panY: 0, zoom: 1 },
+    });
+    const doc = deps.firestore._data.get('canvasLayouts/test-user');
+    expect(doc.userId).toBe('test-user');
+    expect(doc.cards[0].categoryName).toBe('work');
+  });
+
+  it('save does not write Firestore when signed out', async () => {
+    deps = createTestDeps({ auth: { getCurrentUserId: async () => null } });
+    canvas = createCanvasStore(deps);
+    await canvas.save({ cards: [], headers: [], viewport: {} });
+    expect(deps.firestore._data.size).toBe(0);
+    expect(deps.localStorage.getItem('canvas_layout_v1')).not.toBeNull();
+  });
+
   it('subscribe calls back when Firestore doc changes', async () => {
     deps.firestore._seed('canvasLayouts', 'test-user', {
       cards: [], headers: [], viewport: { panX: 0, panY: 0, zoom: 1 },

@@ -34,7 +34,7 @@ async function initializeAuthOnStartup() {
             console.log('[auth] Capacitor detected - checking for redirect result on startup');
             const result = await getRedirectResult(auth);
             if (result?.user) {
-                console.log('[auth] User authenticated via redirect:', result.user.email);
+                console.log('[auth] User authenticated via redirect');
                 currentUser = result.user;
                 authInitialized = true;
                 return result.user;
@@ -106,7 +106,7 @@ export async function signInWithGoogle() {
     try {
         // Quick sync check — skip the full startup await
         if (auth.currentUser) {
-            console.log('[auth] User already signed in:', auth.currentUser.email);
+            console.log('[auth] User already signed in');
             return auth.currentUser;
         }
 
@@ -120,7 +120,7 @@ export async function signInWithGoogle() {
             const result = await signInWithPopup(auth, provider);
             currentUser = result.user;
             authInitialized = true;
-            console.log('[auth] Popup sign-in successful, user:', result.user.email);
+            console.log('[auth] Popup sign-in successful');
             return result.user;
         }
     } catch (error) {

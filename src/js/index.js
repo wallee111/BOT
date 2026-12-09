@@ -1,10 +1,8 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
-import { storage } from '../lib/storage/index.js';
+import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
-import { getDemoStorage } from '../lib/demo/demo-storage.js';
-const activeStorage = isDemo() ? getDemoStorage() : storage;
-const { ideas, categories, todos } = activeStorage;
+const { ideas, categories } = getActiveStorage();
 import {
     escapeHtml,
     getCategoryAppearance,
@@ -14,12 +12,11 @@ import {
     formatTextContent
 } from '../lib/utils.js';
 import { ensureAuthSession, auth } from '../lib/auth.js';
-import { initThreadNotes, attachThread, toggleThread, cleanupThreadNotes } from './thread-notes.js';
+import { initComments, attachThread, toggleThread, cleanupComments } from './comments.js';
 import { showToast } from '../lib/toast.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
 import { initSwipeGestures } from './idea-bubble.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
-import { initTodos } from './todos.js';
 
 // --- Constants ---
 const CATEGORY_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -30,16 +27,16 @@ const $ = sel => document.querySelector(sel);
 // Dashboard sections
 const pinnedSection = $('#pinnedSection');
 const pinnedFeed = $('#pinnedFeed');
+const ideasFeed = $('#ideasFeed');
+const feedCount = $('#feedCount');
 const pinnedCount = $('#pinnedCount');
 const hiddenSection = $('#hiddenSection');
 const hiddenFeed = $('#hiddenFeed');
 const hiddenCount = $('#hiddenCount');
 const hiddenToggle = $('#hiddenToggle');
 
-// Capture FAB + Overlay
-const captureFab = $('#captureFab');
-const captureOverlay = $('#captureOverlay');
-const captureBackdrop = $('#captureBackdrop');
+// Quick capture bar (top of the dashboard)
+const captureForm = $('#ideaForm');
 const textInput = $('#text');
 const categorySelect = $('#categorySelect');
 const prioritySelect = $('#prioritySelect');
@@ -67,7 +64,7 @@ async function initialize() {
 
     // 1. Render cached data IMMEDIATELY (before auth) for instant first paint
     //    Only show cache if Firebase has a current user (prevents cross-user data leak)
-    const cachedIdeas = (isDemo() || auth.currentUser) ? JSON.parse(localStorage.getItem('ideas_v1_cache') || '[]') : [];
+    const cachedIdeas = (isDemo() || auth.currentUser) ? ideas.getCached() : [];
     const cachedPalette = (isDemo() || auth.currentUser) ? JSON.parse(localStorage.getItem('category_settings_v1') || '{}') : {};
     if (cachedIdeas.length) {
         state.categoryPalette = cachedPalette;
@@ -98,7 +95,7 @@ async function initialize() {
                 window.location.href = 'signin.html';
                 return;
             }
-            console.log('[index] User authenticated:', user.email);
+            console.log('[index] User authenticated');
         } catch (error) {
             console.error('[index] Auth required but failed:', error);
             try {
@@ -117,11 +114,9 @@ async function initialize() {
         injectDemoBanner();
     }
 
-    initThreadNotes();
+    initComments();
 
-    // Init To-do list (Morning / Afternoon / Evening)
-    const todoContainer = document.getElementById('todoListSection');
-    const unsubTodos = todos ? initTodos(todos, todoContainer) : () => {};
+    // To-do list archived 2026-10 — see src/js/todos.js to restore it.
 
     // 3. Refresh palette in background (don't block on it)
     refreshCategoryPalette().catch(console.error);
@@ -143,33 +138,49 @@ async function initialize() {
     window.addEventListener('beforeunload', () => {
         unsubscribe();
         unsubCategorySettings();
-        unsubTodos();
-        cleanupThreadNotes();
+        cleanupComments();
     });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
     initialize().catch(console.error);
-    initCaptureFab();
+    initQuickCapture();
     initHiddenToggle();
 });
 
-// --- Capture FAB + Overlay ---
+// --- Quick Capture Bar ---
 
-function initCaptureFab() {
-    captureFab?.addEventListener('click', openCaptureOverlay);
-    captureBackdrop?.addEventListener('click', closeCaptureOverlay);
+// Desktop only: on phones, focusing on load would open the keyboard over the page.
+const prefersAutoFocus = () =>
+    window.matchMedia('(min-width: 1024px) and (pointer: fine)').matches;
 
-    // Form submit
-    $('#ideaForm')?.addEventListener('submit', handleIdeaSave);
+function initQuickCapture() {
+    captureForm?.addEventListener('submit', handleIdeaSave);
+
+    // Show the category and send controls only while the bar is in use
+    captureForm?.addEventListener('focusin', () => setCaptureActive(true));
+    captureForm?.addEventListener('focusout', () => {
+        // Wait for focus to land, so moving between controls in the bar keeps it open
+        requestAnimationFrame(() => {
+            const inMenu = inputCategoryMenu?.contains(document.activeElement);
+            if (!captureForm.contains(document.activeElement) && !inMenu && !textInput.value.trim()) {
+                setCaptureActive(false);
+            }
+        });
+    });
 
     // Auto-resize textarea
     textInput?.addEventListener('input', () => {
-        textInput.style.height = 'auto';
-        const newHeight = Math.min(Math.max(textInput.scrollHeight, 60), 200);
-        textInput.style.height = `${newHeight}px`;
-        // Toggle send button visibility
+        autoSizeTextInput();
         if (saveBtn) saveBtn.hidden = !textInput.value.trim();
+    });
+
+    // Enter saves; Shift+Enter adds a new line
+    textInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            captureForm?.requestSubmit();
+        }
     });
 
     // Category button (opens dropdown)
@@ -183,39 +194,39 @@ function initCaptureFab() {
         updateCategoryLabel();
     });
 
-    // Close overlay on Escape
+    // Escape closes the category menu first, then leaves the bar
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && captureOverlay && !captureOverlay.hidden) {
-            // If category menu is open, close that first
-            const inputCategoryMenu = document.getElementById('inputCategoryMenu');
-            if (inputCategoryMenu?.classList.contains('is-open')) {
-                closeInputCategoryMenu();
-                return;
-            }
-            closeCaptureOverlay();
+        if (e.key !== 'Escape') return;
+        if (inputCategoryMenu?.classList.contains('is-open')) {
+            closeInputCategoryMenu();
+            return;
+        }
+        if (captureForm?.contains(document.activeElement)) {
+            document.activeElement.blur();
         }
     });
-}
 
-function openCaptureOverlay() {
-    if (!captureOverlay) return;
-    captureOverlay.hidden = false;
-    captureFab?.classList.add('is-hidden');
-    requestAnimationFrame(() => {
-        captureOverlay.classList.add('is-open');
+    if (saveBtn) saveBtn.hidden = true;
+    if (prefersAutoFocus()) {
         textInput?.focus();
-    });
+        // focusin does not fire when the window itself is not focused yet
+        setCaptureActive(true);
+    }
 }
 
-function closeCaptureOverlay() {
-    if (!captureOverlay) return;
-    captureOverlay.classList.remove('is-open');
-    captureFab?.classList.remove('is-hidden');
-    setTimeout(() => {
-        if (!captureOverlay.classList.contains('is-open')) {
-            captureOverlay.hidden = true;
-        }
-    }, 250);
+function setCaptureActive(active) {
+    captureForm?.classList.toggle('is-active', active);
+}
+
+function autoSizeTextInput() {
+    if (!textInput) return;
+    textInput.style.height = 'auto';
+    textInput.style.height = `${Math.min(textInput.scrollHeight, 200)}px`;
+}
+
+function focusQuickCapture() {
+    textInput?.focus();
+    textInput?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
 async function handleIdeaSave(e) {
@@ -241,13 +252,15 @@ async function handleIdeaSave(e) {
         await ideas.save(idea);
         if (idea.category) categories.trackUsage(idea.category);
         textInput.value = '';
-        textInput.style.height = 'auto';
+        autoSizeTextInput();
+        if (saveBtn) saveBtn.hidden = true;
         if (categoryNew) categoryNew.value = '';
         if (prioritySelect) prioritySelect.value = '';
         updateCategoryLabel();
         // No need to force-refetch — the snapshot listener will deliver the update
         showToast('Saved!', { tone: 'success', timeout: 1200 });
-        closeCaptureOverlay();
+        // Stay in the bar so the next thought can be typed straight away
+        textInput.focus();
     } catch (err) {
         console.error('Unable to save idea', err);
         showToast('Failed to save', { tone: 'error' });
@@ -264,14 +277,15 @@ function toggleInputCategoryMenu() {
     if (isOpen) { closeInputCategoryMenu(); return; }
     populateInputCategoryMenu();
 
+    // The bar sits at the top of the page, so the menu opens below the button
     const rect = categorySelectBtn.getBoundingClientRect();
-    const availableHeight = rect.top - 16;
+    const availableHeight = window.innerHeight - rect.bottom - 16;
     const menuHeight = Math.min(340, availableHeight);
-    inputCategoryMenu.style.bottom = `${window.innerHeight - rect.top + 8}px`;
+    inputCategoryMenu.style.top = `${rect.bottom + 8}px`;
     inputCategoryMenu.style.left = `${rect.left}px`;
-    inputCategoryMenu.style.top = 'auto';
+    inputCategoryMenu.style.bottom = 'auto';
     inputCategoryMenu.style.maxHeight = `${menuHeight}px`;
-    inputCategoryMenu.style.zIndex = '250'; // above capture overlay (z-index: 100)
+    inputCategoryMenu.style.zIndex = '250';
     inputCategoryMenu.classList.add('is-open');
 }
 
@@ -427,6 +441,8 @@ function renderDashboard(ideas) {
 
     renderPinnedSection(pinnedIdeas);
 
+    renderFeedSection(activePool.filter(i => !i.pinned && !shouldHideFromFeed(i)));
+
     renderHiddenSection(hiddenIdeas);
 }
 
@@ -467,6 +483,36 @@ function renderPinnedSection(pinnedIdeas) {
     }
 
     renderIdeaList(pinnedFeed, sorted, { hiddenView: false });
+}
+
+function isCategoryHiddenInFeed(name) {
+    const trimmed = (name || '').trim();
+    if (!trimmed) return false;
+    const entry = state.categoryPalette[trimmed];
+    return entry && entry.visible === false;
+}
+
+// Mirrors the original feed: ideas in a category toggled hidden on the
+// Categories page stay out of the feed.
+function shouldHideFromFeed(idea) {
+    const cats = getIdeaCategoriesList(idea);
+    if (!cats.length) return isCategoryHiddenInFeed('__uncategorized__');
+    return cats.some(cat => isCategoryHiddenInFeed(cat));
+}
+
+function renderFeedSection(feedIdeas) {
+    if (!ideasFeed) return;
+
+    const sorted = [...feedIdeas].sort((a, b) => b.createdAt - a.createdAt);
+
+    if (feedCount) feedCount.textContent = sorted.length ? `${sorted.length}` : '';
+
+    if (!sorted.length) {
+        ideasFeed.innerHTML = '<p class="dash-empty">New ideas you capture will show up here.</p>';
+        return;
+    }
+
+    renderIdeaList(ideasFeed, sorted, { hiddenView: false });
 }
 
 function renderHiddenSection(hiddenIdeas) {
@@ -554,7 +600,7 @@ function buildIdeaElement(idea, { hiddenView = false } = {}) {
             <div class="idea-footer">
                 <div class="idea-actions">
                     <button type="button" class="idea-pin${idea.pinned ? ' is-active' : ''}" data-id="${idea.id}" data-pinned="${idea.pinned}" aria-pressed="${idea.pinned}" aria-label="${idea.pinned ? 'Unpin idea' : 'Pin idea'}">${pinIcon}</button>
-                    <button type="button" class="idea-thread" data-thread-id="${idea.id}" aria-label="Thread notes">${threadIcon}</button>
+                    <button type="button" class="idea-thread" data-thread-id="${idea.id}" aria-label="Comments">${threadIcon}</button>
                 </div>
                 <button type="button" class="idea-hide" data-id="${idea.id}" data-action="${hiddenView ? 'unhide' : 'hide'}" aria-label="${hiddenView ? 'Unhide idea' : 'Hide idea'}">${hiddenView ? 'Unhide' : 'Hide'}</button>
             </div>
@@ -897,21 +943,14 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
     const isMeta = e.metaKey || e.ctrlKey;
 
-    // Cmd/Ctrl + Enter - Save idea
-    if (isMeta && e.key === 'Enter' && textInput && document.activeElement === textInput) {
-        e.preventDefault();
-        document.querySelector('#ideaForm')?.requestSubmit();
-        return;
-    }
-
-    // Cmd/Ctrl + N - Open capture overlay
+    // Cmd/Ctrl + N - Jump to the quick capture bar
     if (isMeta && e.key === 'n') {
         e.preventDefault();
-        openCaptureOverlay();
+        focusQuickCapture();
         return;
     }
 
-    // Escape is handled in initCaptureFab
+    // Escape for the capture bar is handled in initQuickCapture
     if (e.key === 'Escape') {
         if (!categoryEditDropdown?.hidden) {
             categoryDropdown.close();

@@ -1,11 +1,9 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
 import "../styles/canvas.css";
-import { storage } from '../lib/storage/index.js';
+import { getActiveStorage } from '../lib/storage/active-storage.js';
 import { isDemo } from '../lib/demo/demo-mode.js';
-import { getDemoStorage } from '../lib/demo/demo-storage.js';
-const activeStorage = isDemo() ? getDemoStorage() : storage;
-const { ideas, categories, canvas } = activeStorage;
+const { ideas, categories, canvas } = getActiveStorage();
 import { getCategoryAppearance, escapeHtml } from '../lib/utils.js';
 import { getCurrentUserId, ensureAuthSession } from '../lib/auth.js';
 import { showToast } from '../lib/toast.js';
@@ -13,7 +11,7 @@ import { createCanvasEngine } from './canvas-engine.js';
 import { createCardManager } from './canvas-cards.js';
 import { createHeaderManager } from './canvas-headers.js';
 import { createSelectionManager } from './canvas-selection.js';
-import { initThreadNotes, attachThread, openThread, closeThread } from './thread-notes.js';
+import { initComments, attachThread, openThread, closeThread } from './comments.js';
 import { createOverlayDragController } from './canvas-overlay-drag.js';
 
 // ── DOM refs ────────────────────────────────────────────────────
@@ -72,7 +70,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 2. Render cached data INSTANTLY (before auth resolves)
     if (!isDemo()) {
         const cachedLayout = JSON.parse(localStorage.getItem('canvas_layout_v1') || 'null');
-        const cachedIdeas = JSON.parse(localStorage.getItem('ideas_v1_cache') || '[]');
+        const cachedIdeas = ideas.getCached();
         const cachedPalette = JSON.parse(localStorage.getItem('category_settings_v1') || '{}');
 
         if (cachedLayout) {
@@ -159,7 +157,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     initToolbar();
-    initThreadNotes();
+    initComments();
     initThreadPanel();
     overlayDragCtrl = createOverlayDragController(addOverlay, viewportEl);
 
@@ -265,6 +263,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 // this only needs to cover the palette (category settings).
 
 document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+        flushPendingSave();
+        return;
+    }
     if (document.visibilityState === 'visible') {
         categories.getPalette({ force: true }).then(palette => {
             categoryPalette = palette;
@@ -326,21 +328,33 @@ function removeLayoutHeader(id) {
     layout.headers = layout.headers.filter(h => h.id !== id);
 }
 
+function saveNow() {
+    saveTimer = null;
+    layout.viewport = engine.getState();
+    isSavingLocally = true;
+    canvas.save(layout);
+    // Reset the guard after the Firestore round-trip completes.
+    // canvas.save() writes at once (this debounce is the only one), so 4 s
+    // covers the network round-trip. The JSON.stringify equality guard in
+    // subscribeToCanvasLayout is a second safety net if the snapshot is late.
+    setTimeout(() => { isSavingLocally = false; }, 4000);
+}
+
 function debouncedSave() {
     if (!layoutLoaded) return; // Don't save until Firestore data is loaded
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-        layout.viewport = engine.getState();
-        isSavingLocally = true;
-        canvas.save(layout);
-        // Reset the guard after the Firestore round-trip completes.
-        // saveCanvasLayout has its own 1500 ms internal debounce before the write fires,
-        // leaving only ~500 ms of this 2 s window for the actual network round-trip.
-        // The JSON.stringify equality guard in subscribeToCanvasLayout acts as a
-        // secondary safety net if the snapshot arrives after this flag resets.
-        setTimeout(() => { isSavingLocally = false; }, 4000);
-    }, 800);
+    saveTimer = setTimeout(saveNow, 800);
 }
+
+// Write a pending save at once when the page goes away (MPA navigation,
+// tab close, app backgrounded), so a move made just before leaving is kept.
+function flushPendingSave() {
+    if (!saveTimer) return;
+    clearTimeout(saveTimer);
+    saveNow();
+}
+
+window.addEventListener('pagehide', flushPendingSave);
 
 // ── Toolbar ─────────────────────────────────────────────────────
 
@@ -563,7 +577,7 @@ function openThreadPanel(ideaId, triggerEl) {
     preview.innerHTML = `<p class="canvas-thread-panel__idea-text">${escapeHtml(idea.text)}</p>`;
     threadPanelBody.appendChild(preview);
 
-    // Thread notes container (attachThread will add the thread UI here)
+    // Comments container (attachThread will add the thread UI here)
     const threadHost = document.createElement('div');
     threadHost.className = 'canvas-thread-panel__thread-host';
     threadPanelBody.appendChild(threadHost);
