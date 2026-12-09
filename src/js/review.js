@@ -799,12 +799,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         } catch (e) { /* ignore */ }
 
-        // Load initial data. Ideas come from the live listener below, which
-        // sends the cached ideas at once and then every Firestore change.
-        await Promise.all([
-            updateCategoryList(),
-            refreshCategoryPalette()
-        ]);
+        // Load initial data. Ideas and the category list come from the live
+        // listener below, which sends the cached ideas at once and then
+        // every Firestore change, so start-up does not read all ideas again.
+        await refreshCategoryPalette();
     } catch (error) {
         console.error('[DOMContentLoaded] Error loading initial data:', error);
     }
