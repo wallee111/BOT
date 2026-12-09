@@ -14,6 +14,7 @@ function makeDeps(overrides = {}) {
     watchSignOutFromOtherTabs: vi.fn(() => () => {}),
     createSyncStatus: vi.fn(() => ({ update: vi.fn(async () => {}), stop: vi.fn() })),
     waitForPendingWrites: vi.fn(async () => {}),
+    initCommandPaletteTrigger: vi.fn(() => () => {}),
     window,
     ...overrides,
   };
@@ -29,6 +30,7 @@ describe('initAppShell', () => {
     const result = await initAppShell({ page: 'review', deps });
     expect(deps.redirect).toHaveBeenCalledWith('/signin.html');
     expect(deps.clearLocalUserData).toHaveBeenCalled();
+    expect(deps.initCommandPaletteTrigger).not.toHaveBeenCalled();
     expect(result).toEqual({ user: null, demo: false });
   });
 
@@ -45,6 +47,7 @@ describe('initAppShell', () => {
     expect(deps.redirect).not.toHaveBeenCalled();
     expect(deps.injectDemoBanner).toHaveBeenCalled();
     expect(deps.markDemoNav).toHaveBeenCalled();
+    expect(deps.initCommandPaletteTrigger).toHaveBeenCalledWith(expect.objectContaining({ page: 'review' }));
     expect(deps.createSyncStatus).toHaveBeenCalledWith(expect.objectContaining({ demo: true }));
     expect(result).toEqual({ user: null, demo: true });
   });
@@ -54,6 +57,7 @@ describe('initAppShell', () => {
     const result = await initAppShell({ page: 'review', deps });
     expect(result).toEqual({ user: { uid: 'u1' }, demo: false });
     expect(deps.initThemeToggle).toHaveBeenCalled();
+    expect(deps.initCommandPaletteTrigger).toHaveBeenCalledWith(expect.objectContaining({ page: 'review' }));
     expect(deps.redirect).not.toHaveBeenCalled();
     const { onSignedOut } = deps.watchSignOutFromOtherTabs.mock.calls[0][0];
     onSignedOut();
