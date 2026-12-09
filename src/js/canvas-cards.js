@@ -19,6 +19,7 @@ import { updateNoteCount } from './comments.js';
 import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { attachPromoteAction } from '../lib/idea-promotion.js';
+import { hapticImpact, hapticSelection } from '../lib/haptics.js';
 
 const DEFAULT_WIDTH = 320;
 const MIN_WIDTH = 240;
@@ -399,6 +400,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
                 const current = dot.dataset.priority || '';
                 const idx = PRIORITY_CYCLE.indexOf(current);
                 const next = PRIORITY_CYCLE[(idx + 1) % PRIORITY_CYCLE.length];
+                hapticSelection();
 
                 dot.dataset.priority = next;
                 dot.textContent = PRIORITY_BADGES[next] || '⚫';
@@ -430,6 +432,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
                 e.stopPropagation();
                 const btn = e.currentTarget;
                 const isPinned = btn.dataset.pinned === 'true';
+                hapticImpact('light');
                 btn.disabled = true;
                 try {
                     await ideas.setPinned(btn.dataset.id, !isPinned);
@@ -629,6 +632,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
                 const pos = parseTranslate(cardEl);
                 const snapped = engine.snapToGrid(pos.x, pos.y);
                 cardEl.style.transform = `translate(${snapped.x}px, ${snapped.y}px)`;
+                hapticImpact('light');
 
                 try { headerEl.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
                 cardEl.classList.remove('is-dragging');
@@ -785,7 +789,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
                     showToast('Removed from selection', { timeout: 900 });
                 } else {
                     selectionManager.selectItem(cardEl);
-                    if (navigator.vibrate) navigator.vibrate(10);
+                    hapticSelection();
                     showToast('Selected for group move', { timeout: 900 });
                 }
             }, LONG_PRESS_MS);

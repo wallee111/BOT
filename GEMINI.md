@@ -153,3 +153,4 @@ Audit source: `docs/audits/2026-12-08-codebase-audit.md`. Plan: `docs/superpower
 - 2026-12-08 — perf(canvas): cull off-screen card bodies outside the viewport frustum for 60fps large boards — audit ref: Roadmap P3.4
 - 2026-12-08 — feat(auth): add native iOS and web Sign in with Apple and Google Sign-In via Capacitor Firebase Auth — audit ref: Medium §4.11, Roadmap P3.3
 - 2026-12-08 — feat(account): add in-app account and Firestore data deletion for App Store Guideline 5.1.1(v) — audit ref: Medium §4.11
+- 2026-12-08 — feat(ios): add Capacitor haptics feedback for swipe-to-archive, pin toggles, and canvas grid snap — audit ref: Medium §4.11, Roadmap P3.3

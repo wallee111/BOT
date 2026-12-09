@@ -12,6 +12,7 @@ import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
 import { attachPromoteAction } from '../lib/idea-promotion.js';
+import { hapticImpact, hapticSelection } from '../lib/haptics.js';
 
 // Priority constants
 
@@ -573,6 +574,7 @@ list.addEventListener('click', async e => {
     if (pinBtn) {
         const id = pinBtn.dataset.id;
         const isPinned = pinBtn.dataset.pinned === 'true';
+        hapticImpact('light');
         pinBtn.disabled = true;
         try {
             await ideas.setPinned(id, !isPinned);
@@ -598,6 +600,7 @@ list.addEventListener('click', async e => {
         const currentIndex = PRIORITY_CYCLE.indexOf(currentPriority);
         const nextIndex = (currentIndex + 1) % PRIORITY_CYCLE.length;
         const nextPriority = PRIORITY_CYCLE[nextIndex];
+        hapticSelection();
 
         priorityDot.disabled = true;
         try {

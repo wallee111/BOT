@@ -15,6 +15,7 @@ import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } f
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
 import { attachPromoteAction } from '../lib/idea-promotion.js';
+import { hapticImpact, hapticSelection } from '../lib/haptics.js';
 
 // --- Constants ---
 const CATEGORY_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -707,6 +708,7 @@ document.addEventListener('click', (e) => {
     if (pinBtn) {
         const id = pinBtn.dataset.id;
         const isPinned = pinBtn.dataset.pinned === 'true';
+        hapticImpact('light');
         pinBtn.disabled = true;
         ideas.setPinned(id, !isPinned)
             .catch(err => console.error('Unable to pin', err))
@@ -734,6 +736,7 @@ document.addEventListener('click', (e) => {
         const currentIndex = PRIORITY_CYCLE.indexOf(currentPriority);
         const nextIndex = (currentIndex + 1) % PRIORITY_CYCLE.length;
         const nextPriority = PRIORITY_CYCLE[nextIndex];
+        hapticSelection();
 
         priorityDot.disabled = true;
         ideas.updatePriority(id, nextPriority)

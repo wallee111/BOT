@@ -2,6 +2,7 @@ import { escapeHtml } from '../lib/utils.js';
 import { sanitizeNoteHtml } from '../lib/sanitize.js';
 import { buildNoteUrl } from '../lib/deep-links.js';
 import { showToast } from '../lib/toast.js';
+import { hapticImpact, hapticSelection } from '../lib/haptics.js';
 
 const DEFAULT_WIDTH = 340;
 const MIN_WIDTH = 240;
@@ -293,6 +294,7 @@ export function createNoteCardManager(surfaceEl, engine, options = {}) {
         const pos = parseTranslate(cardEl);
         const snapped = engine.snapToGrid(pos.x, pos.y);
         cardEl.style.transform = `translate(${snapped.x}px, ${snapped.y}px)`;
+        hapticImpact('light');
         options.onNoteCardMoved?.(cardEl.dataset.noteId, snapped.x, snapped.y);
       }
     };
@@ -392,6 +394,7 @@ export function createNoteCardManager(surfaceEl, engine, options = {}) {
           selectionManager.deselectItem(cardEl);
         } else {
           selectionManager.selectItem(cardEl);
+          hapticSelection();
           showToast('Selected for group move', { timeout: 900 });
         }
       }, LONG_PRESS_MS);

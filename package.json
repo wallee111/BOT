@@ -29,6 +29,7 @@
     "@capacitor-firebase/authentication": "^8.7.0",
     "@capacitor/cli": "^8.0.2",
     "@capacitor/core": "^8.0.2",
+    "@capacitor/haptics": "^8.0.2",
     "@capacitor/ios": "^8.0.2",
     "dompurify": "^3.4.17",
     "firebase": "^12.6.0"

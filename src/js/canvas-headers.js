@@ -9,6 +9,7 @@
 
 import { escapeHtml } from '../lib/utils.js';
 import { showToast } from '../lib/toast.js';
+import { hapticImpact, hapticSelection } from '../lib/haptics.js';
 
 export function createHeaderManager(surfaceEl, pillContainerEl, engine, options = {}) {
     const dragStates = new WeakMap();
@@ -247,6 +248,7 @@ export function createHeaderManager(surfaceEl, pillContainerEl, engine, options 
 
                 if (ds.didDrag) {
                     ds.didDrag = false;
+                    hapticImpact('light');
                     options.onHeaderMoved?.(headerEl.dataset.headerId, snapped.x, snapped.y);
                     return; // was a drag — don't enter edit mode
                 }
@@ -309,7 +311,7 @@ export function createHeaderManager(surfaceEl, pillContainerEl, engine, options 
                     showToast('Removed from selection', { timeout: 900 });
                 } else {
                     selectionManager.selectItem(headerEl);
-                    if (navigator.vibrate) navigator.vibrate(10);
+                    hapticSelection();
                     showToast('Selected for group move', { timeout: 900 });
                 }
             }, LONG_PRESS_MS);
