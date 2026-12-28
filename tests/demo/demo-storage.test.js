@@ -12,6 +12,14 @@ describe('demo storage persistence', () => {
     expect(getDemoStorage().ideas.getCached().some(i => i.id === 'demo-x')).toBe(true);
   });
 
+  it('records the time of a pin', async () => {
+    const { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
+    const { ideas } = getDemoStorage();
+    const before = Date.now();
+    await ideas.setPinned('demo-idea-2', true);
+    expect(ideas.getCached().find(i => i.id === 'demo-idea-2').pinnedAt).toBeGreaterThanOrEqual(before);
+  });
+
   it('keeps a canvas move after a module reload', async () => {
     let { getDemoStorage } = await import('../../src/lib/demo/demo-storage.js');
     const layout = await getDemoStorage().canvas.load();

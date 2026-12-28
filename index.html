@@ -12,7 +12,7 @@
     <script src="/sw-register.js" defer></script>
 </head>
 
-<body>
+<body class="capture-page">
     <a href="#dashboard" class="skip-link">Skip to main content</a>
     <main class="app-container">
         <!-- Desktop Sidebar -->
@@ -86,7 +86,80 @@
             </header>
             <!-- Dashboard -->
             <section class="dashboard" id="dashboard">
-                <!-- Quick capture: type straight away, Enter saves -->
+                <!-- To-do list archived 2026-10: markup removed from the home page.
+                     src/js/todos.js, the todos store, rules and data are kept for a future rework. -->
+
+                <!-- Three feeds. Feed is the default. The capture bar below serves all of them. -->
+                <div class="feed-tabs" id="feedTabs" role="tablist" aria-label="Feeds">
+                    <button type="button" class="feed-tab" id="tabCategory" data-feed="category" role="tab"
+                        aria-selected="false" aria-controls="categoryPanel" aria-haspopup="true" aria-expanded="false" tabindex="-1">
+                        <span class="feed-tab__label" id="tabCategoryLabel">Category</span>
+                        <svg class="feed-tab__chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+                    <button type="button" class="feed-tab is-active" id="tabMain" data-feed="main" role="tab"
+                        aria-selected="true" aria-controls="mainPanel">
+                        <span class="feed-tab__label">Feed</span>
+                    </button>
+                    <button type="button" class="feed-tab" id="tabHidden" data-feed="hidden" role="tab"
+                        aria-selected="false" aria-controls="hiddenPanel" tabindex="-1">
+                        <span class="feed-tab__label">Hidden</span>
+                    </button>
+                </div>
+
+                <!-- Category: every active idea in the category that the user picks -->
+                <div class="feed-panel" id="categoryPanel" role="tabpanel" aria-labelledby="tabCategory" hidden>
+                    <div class="feed-scroll">
+                        <div class="dash-section__body" id="categoryFeed">
+                            <!-- Category ideas rendered here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Feed: pinned ideas, then all other active ideas, newest first -->
+                <div class="feed-panel" id="mainPanel" role="tabpanel" aria-labelledby="tabMain">
+                    <section class="dash-section" id="pinnedSection">
+                        <div class="dash-section__header">
+                            <h2 class="dash-section__title">Pinned</h2>
+                            <span class="dash-section__count" id="pinnedCount"></span>
+                            <!-- Shown when there are two or more pinned ideas -->
+                            <button type="button" class="pinned-toggle" id="pinnedToggle" aria-expanded="false" aria-controls="pinnedFeed" hidden>
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <polyline points="6 9 12 15 18 9"></polyline>
+                                </svg>
+                            </button>
+                        </div>
+                        <div class="dash-section__body" id="pinnedFeed" aria-live="polite">
+                            <!-- The latest pinned idea, or all of them when expanded -->
+                        </div>
+                    </section>
+
+                    <section class="dash-section" id="feedSection">
+                        <div class="dash-section__header">
+                            <h2 class="dash-section__title">Feed</h2>
+                            <span class="dash-section__count" id="feedCount" aria-live="polite"></span>
+                        </div>
+                        <!-- On phones this part scrolls between the pinned ideas and the capture bar -->
+                        <div class="feed-scroll">
+                            <div class="dash-section__body" id="ideasFeed">
+                                <!-- Feed ideas rendered here -->
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Hidden: ideas the user hid from the feed -->
+                <div class="feed-panel" id="hiddenPanel" role="tabpanel" aria-labelledby="tabHidden" hidden>
+                    <div class="feed-scroll">
+                        <div class="dash-section__body" id="hiddenFeed">
+                            <!-- Hidden ideas rendered here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick capture: type straight away, Enter saves.
+                     Phones: bottom of the page, in thumb reach. Desktop: top (CSS order). -->
                 <form id="ideaForm" class="capture-form quick-capture" aria-label="Capture an idea">
                     <label for="text" class="visually-hidden">What's on your mind?</label>
                     <textarea id="text" class="capture-form__input" placeholder="What's on your mind?..." maxlength="10000" required rows="1" enterkeyhint="send"></textarea>
@@ -118,44 +191,6 @@
                         </button>
                     </div>
                 </form>
-
-                <!-- To-do list archived 2026-10: markup removed from the home page.
-                     src/js/todos.js, the todos store, rules and data are kept for a future rework. -->
-
-                <section class="dash-section" id="pinnedSection">
-                    <div class="dash-section__header">
-                        <h2 class="dash-section__title">Pinned</h2>
-                        <span class="dash-section__count" id="pinnedCount"></span>
-                    </div>
-                    <div class="dash-section__body" id="pinnedFeed" aria-live="polite">
-                        <!-- Pinned ideas rendered here -->
-                    </div>
-                </section>
-
-                <!-- Feed: all active ideas, newest first (pinned ideas live above) -->
-                <section class="dash-section" id="feedSection">
-                    <div class="dash-section__header">
-                        <h2 class="dash-section__title">Feed</h2>
-                        <span class="dash-section__count" id="feedCount" aria-live="polite"></span>
-                    </div>
-                    <div class="dash-section__body" id="ideasFeed">
-                        <!-- Feed ideas rendered here -->
-                    </div>
-                </section>
-
-                <!-- Hidden Ideas Section (collapsible) -->
-                <section class="dash-section dash-section--collapsible" id="hiddenSection" hidden>
-                    <button type="button" class="dash-section__header dash-section__toggle" id="hiddenToggle" aria-expanded="false" aria-label="Toggle hidden ideas section">
-                        <h2 class="dash-section__title">Hidden</h2>
-                        <span class="dash-section__count" id="hiddenCount"></span>
-                        <svg class="dash-section__chevron" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="6 9 12 15 18 9"></polyline>
-                        </svg>
-                    </button>
-                    <div class="dash-section__body dash-section__collapsible" id="hiddenFeed" aria-live="polite" hidden>
-                        <!-- Hidden ideas rendered here -->
-                    </div>
-                </section>
             </section>
         </div>
 
@@ -182,6 +217,8 @@
     </main>
 
     <div id="inputCategoryMenu" class="md3-menu" role="menu"></div>
+    <!-- Opened by the Category tab -->
+    <div id="feedCategoryMenu" class="md3-menu" role="menu" aria-label="Choose a category to show"></div>
 
     <nav class="bottom-nav" aria-label="App navigation">
         <a class="bottom-nav__item is-active" href="index.html" aria-current="page">

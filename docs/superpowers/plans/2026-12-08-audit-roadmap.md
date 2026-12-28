@@ -6,7 +6,7 @@
 ## How the work is recorded
 
 - **One fix = one commit**, in Conventional Commits style (`fix(scope):`, `refactor(scope):`, `build:`, `docs:`, `chore:`).
-- **One fix = one changelog line** in `GEMINI.md` → `## 5. Changelog`, with an audit reference. Section 4 of `GEMINI.md` marks each item `✅ Fixed`.
+- **One fix = one changelog line** in [`docs/CHANGELOG.md`](../../CHANGELOG.md), with an audit reference. The same file lists the status of each audit item.
 - `dist/` is rebuilt **once for each phase**, in its own `build:` commit (until Phase 2 removes `dist/` from Git).
 - Each phase has its own detailed plan in `docs/superpowers/plans/`. Write a phase's plan only after the previous phase has merged, because each phase changes the files that the next phase refactors.
 
@@ -14,10 +14,10 @@
 
 | Phase | Plan | Status | Size |
 | :--- | :--- | :--- | :--- |
-| 0 — Commit the open `phase-1-data-layer` work | Phase 1 plan, Task 0 | **Done** (merged to local `main`) | 4 commits |
-| 1 — Stabilize data and demo bugs | [2026-12-08-audit-phase-1-stabilize.md](./2026-12-08-audit-phase-1-stabilize.md) | **Done** (merged to local `main`) | 10 tasks |
-| 2 — Hygiene, bundle size, tests | [2026-12-08-audit-phase-2-hygiene.md](./2026-12-08-audit-phase-2-hygiene.md) | **Done** (Tasks 14 & 15 completed in Phase 3 Tasks 0.3 & 0.4) | 16 tasks |
-| 3 — Product and iOS upgrades | [2026-12-08-audit-phase-3-product-ios.md](./2026-12-08-audit-phase-3-product-ios.md) ([spec](../specs/2026-12-08-phase-3-product-ios-design.md)) | **Done** (branch `phase-3-product-ios`; manual Firebase/Apple Console & deploy steps pending Will) | 19 tasks across Tracks 0, A, B, C, D |
+| 0 — Commit the open `phase-1-data-layer` work | Phase 1 plan, Task 0 | **Done** (merged, PR #5) | 4 commits |
+| 1 — Stabilize data and demo bugs | [2026-12-08-audit-phase-1-stabilize.md](./2026-12-08-audit-phase-1-stabilize.md) | **Done** (merged, PR #5) | 10 tasks |
+| 2 — Hygiene, bundle size, tests | [2026-12-08-audit-phase-2-hygiene.md](./2026-12-08-audit-phase-2-hygiene.md) | **Done** (merged, PR #7; Tasks 14 & 15 completed in Phase 3 Tasks 0.3 & 0.4) | 16 tasks |
+| 3 — Product and iOS upgrades | [2026-12-08-audit-phase-3-product-ios.md](./2026-12-08-audit-phase-3-product-ios.md) ([spec](../specs/2026-12-08-phase-3-product-ios-design.md)) | **Done** (merged, PRs #8 and #9; deployed to prod 2026-12-09). App Store steps that remain are in the [deployment guide](../../guides/deployment.md#before-an-app-store-release) | 19 tasks across Tracks 0, A, B, C, D |
 
 ## Findings added during verification (not in the report)
 

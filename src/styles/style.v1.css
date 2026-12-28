@@ -10,6 +10,10 @@
     --bot-bg-dark: #18182d;
     --bot-text-dark: #1b1b1f;
     --bot-text-light: #f6f6f6;
+    /* Phone bottom nav: 52px of icons, plus room for the iPhone home indicator.
+       The indicator needs less than the full safe area, so 14px is taken back. */
+    --bottom-nav-inset: max(4px, env(safe-area-inset-bottom, 0px) - 14px);
+    --bottom-nav-height: calc(52px + var(--bottom-nav-inset));
 }
 
 html,
@@ -22,6 +26,7 @@ body {
     background: var(--bot-bg-dark);
     color: var(--bot-text-light);
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -30,6 +35,7 @@ body {
 .app-container {
     display: flex;
     height: 100vh;
+    height: 100dvh;
     width: 100%;
     overflow: hidden;
     background: var(--bot-bg-dark);
@@ -42,7 +48,7 @@ body {
     max-width: 600px;
     width: 100%;
     margin: 0 auto;
-    padding: calc(1.5rem + env(safe-area-inset-top, 0px)) 1.5rem calc(5.5rem + env(safe-area-inset-bottom, 0px));
+    padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 1rem calc(var(--bottom-nav-height) + 0.5rem);
     gap: 1.25rem;
     overflow: hidden;
     min-height: 0;
@@ -53,7 +59,7 @@ body {
     .main-content-wrap {
         margin: 0;
         max-width: none;
-        padding-bottom: 2rem;
+        padding: 1.5rem 1.5rem 2rem;
     }
 }
 
@@ -623,10 +629,10 @@ body {
     align-items: center;
     background: var(--md-sys-color-surface-container);
     border-top: 1px solid var(--md-sys-color-outline-variant);
-    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+    padding: 3px 4px var(--bottom-nav-inset);
     box-sizing: border-box;
     z-index: 30;
-    height: calc(68px + env(safe-area-inset-bottom));
+    height: var(--bottom-nav-height);
     /* MD3 elevation level 2 */
     box-shadow: 0 -1px 3px rgba(0, 0, 0, 0.12),
                 0 -1px 2px rgba(0, 0, 0, 0.24);
@@ -759,7 +765,6 @@ body {
 
 .review-layout {
     gap: 1.25rem;
-    padding-top: 1.5rem;
     flex: 1;
     overflow: hidden;
 }
@@ -1217,7 +1222,6 @@ button.swipe-btn:active {
 
 .category-layout {
     gap: 1.5rem;
-    padding-top: 1.5rem;
     flex: 1;
     overflow: hidden;
 }
@@ -2208,7 +2212,7 @@ button:active {
 
 .toast {
     position: fixed;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 88px);
+    bottom: calc(var(--bottom-nav-height) + 16px);
     left: 50%;
     transform: translateX(-50%);
     background: var(--md-sys-color-inverse-surface);
@@ -3486,43 +3490,77 @@ button.category-pill:focus-visible {
     font-weight: 600;
 }
 
-/* ── Collapsible (Hidden Section) ──────────────────────────────── */
+/* ── Feed tabs (Category, Feed, Hidden) ─────────────────────────── */
 
-.dash-section--collapsible .dash-section__toggle {
-    width: 100%;
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 0.5rem 0.25rem;
-    border-radius: var(--md-sys-shape-corner-small);
-    transition: background var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
+.capture-page .feed-tabs {
+    gap: 0.25rem;
 }
 
-.dash-section--collapsible .dash-section__toggle:hover {
-    background: rgba(var(--md-sys-color-on-surface-rgb), 0.04);
+.capture-page .feed-tab {
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 10px;
+    border-color: transparent;
+    background: transparent;
+    letter-spacing: normal;
+    text-transform: none;
+    gap: 4px;
 }
 
-.dash-section__chevron {
-    margin-left: auto;
-    color: var(--md-sys-color-on-surface-variant);
-    transition: transform var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard);
+.capture-page .feed-tab.is-active {
+    background: var(--md-sys-color-primary);
+}
+
+.feed-tab__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.feed-tab__chevron {
     flex-shrink: 0;
 }
 
-.dash-section.is-expanded .dash-section__chevron {
-    transform: rotate(180deg);
+.feed-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
 }
 
-.dash-section__collapsible {
-    overflow: hidden;
-}
-
-.dash-section__collapsible[hidden] {
+.feed-panel[hidden] {
     display: none;
 }
 
+#feedCategoryMenu {
+    max-height: min(60vh, 420px);
+}
+
+.feed-category-menu__count {
+    margin-left: auto;
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: var(--md-sys-typescale-label-large-size);
+}
+
+.feed-category-menu__empty {
+    margin: 0;
+    padding: 12px 16px;
+}
+
+.dash-empty__action {
+    margin-top: 0.75rem;
+    min-height: 44px;
+    padding: 0 1.25rem;
+    border: 1px solid var(--md-sys-color-primary);
+    border-radius: var(--md-sys-shape-corner-full);
+    background: transparent;
+    color: var(--md-sys-color-primary);
+    font: inherit;
+    cursor: pointer;
+}
+
 /* ══════════════════════════════════════════════════════════════════
-   Quick Capture Bar (top of the dashboard)
+   Quick Capture Bar (bottom of the page on phones, top on desktop)
    Replaced the floating + button and capture overlay in 2026-10.
    ══════════════════════════════════════════════════════════════════ */
 
@@ -3647,6 +3685,7 @@ button.category-pill:focus-visible {
     margin-left: auto;
     width: 40px;
     height: 40px;
+    padding: 0;
     border-radius: var(--md-sys-shape-corner-full);
     background: var(--md-sys-color-primary);
     color: var(--md-sys-color-on-primary);
@@ -3996,6 +4035,58 @@ button.category-pill:focus-visible {
 
 /* ── Pinned section: cap height & scroll when overflowing ──────── */
 
+.pinned-toggle {
+    /* 44px to tap, but the header keeps its height */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: -12px 0 -12px -10px;
+    padding: 0;
+    border: none;
+    border-radius: var(--md-sys-shape-corner-full);
+    background: none;
+    box-shadow: none;
+    color: var(--md-sys-color-on-surface-variant);
+    cursor: pointer;
+}
+
+.pinned-toggle[hidden] {
+    display: none;
+}
+
+/* No hover circle: it is large enough to cover the count next to it */
+.pinned-toggle::before {
+    content: none;
+}
+
+/* Touch screens keep :hover after a tap, so only a mouse gets the color */
+@media (hover: hover) {
+    .pinned-toggle:hover {
+        color: var(--md-sys-color-primary);
+    }
+}
+
+.pinned-toggle:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: -8px;
+}
+
+.pinned-toggle svg {
+    transition: transform var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
+}
+
+.pinned-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pinned-toggle svg {
+        transition: none;
+    }
+}
+
 #pinnedSection .dash-section__body {
     max-height: 420px;
     overflow-y: auto;
@@ -4021,4 +4112,103 @@ button.category-pill:focus-visible {
 
 #pinnedSection .dash-section__body::-webkit-scrollbar-track {
     background: transparent;
+}
+
+/* ── Capture page on phones ────────────────────────────────────────
+   The tabs (and pinned ideas) stay at the top, the open feed scrolls in
+   the middle, and the capture bar stays at the bottom, in thumb reach. */
+
+@media (max-width: 1023px) {
+    .capture-page {
+        /* Space under the capture bar: the nav, or the keyboard when it is open */
+        --capture-page-bottom: calc(var(--bottom-nav-height) + 8px);
+    }
+
+    .keyboard-open .capture-page {
+        --capture-page-bottom: calc(var(--keyboard-inset, 0px) + 8px);
+    }
+
+    .keyboard-open .capture-page .bottom-nav {
+        visibility: hidden;
+    }
+
+    .capture-page .main-content-wrap {
+        padding-bottom: var(--capture-page-bottom);
+    }
+
+    .capture-page .dashboard {
+        gap: 0.75rem;
+        padding: 0;
+        overflow: hidden;
+    }
+
+    .capture-page .dashboard > *,
+    .capture-page #mainPanel > * {
+        flex-shrink: 0;
+    }
+
+    .capture-page .feed-panel {
+        flex: 1 1 0;
+        min-height: 0;
+        gap: 0.75rem;
+    }
+
+    .capture-page #pinnedSection .dash-section__body {
+        max-height: var(--pinned-max-height, 34vh);
+    }
+
+    /* Tall enough that the third pin shows in part, so it is clear that the list scrolls */
+    .capture-page #pinnedSection.is-expanded {
+        --pinned-max-height: 42vh;
+    }
+
+    .capture-page #feedSection {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+
+    .capture-page .feed-scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .capture-page .quick-capture {
+        position: relative;
+        padding: 0.5rem;
+    }
+
+    /* The feed is above the bar here, so the arrow points up */
+    .capture-page .capture-form__send svg {
+        transform: none;
+    }
+
+    /* Keep messages clear of the box the user types in */
+    .capture-page .toast {
+        bottom: calc(var(--capture-page-bottom) + var(--capture-bar-height, 66px) + 12px);
+    }
+
+    /* The keyboard leaves little height. Give it to the feed, so a new idea is
+       visible after it is saved. Pinned stays when its own idea is in use. */
+    .keyboard-open .capture-page #pinnedSection:not(:focus-within) {
+        display: none;
+    }
+
+    .keyboard-open .capture-page #pinnedSection .dash-section__body {
+        max-height: 200px;
+    }
+}
+
+@media (max-width: 1023px) and (max-height: 500px) {
+    .capture-page #pinnedSection .dash-section__body {
+        max-height: 80px;
+    }
+}
+
+@media (min-width: 1024px) {
+    .capture-page .quick-capture {
+        order: -1;
+    }
 }

@@ -6,11 +6,12 @@ import { describe, it, expect } from 'vitest';
 const root = process.cwd();
 
 describe('iOS App Store & Capacitor 8 configuration', () => {
-  it('capacitor.config.json removes limitsNavigationsToAppBoundDomains, uses automatic contentInset, and configures FirebaseAuthentication skipNativeAuth', () => {
+  it('capacitor.config.json removes limitsNavigationsToAppBoundDomains, leaves safe areas to the CSS (contentInset never), and configures FirebaseAuthentication skipNativeAuth', () => {
     const config = JSON.parse(readFileSync(resolve(root, 'capacitor.config.json'), 'utf8'));
     expect(config.appId).toBe('com.bot.bucketofthoughts');
     expect(config.ios?.limitsNavigationsToAppBoundDomains).toBeUndefined();
-    expect(config.ios?.contentInset).toBe('automatic');
+    // 'automatic' adds the safe area a second time and lifts the bottom nav off the edge
+    expect(config.ios?.contentInset).toBe('never');
     expect(config.plugins?.FirebaseAuthentication).toEqual({
       skipNativeAuth: true,
       providers: ['apple.com', 'google.com'],

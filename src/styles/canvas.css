@@ -99,10 +99,10 @@
     touch-action: none; /* Allow smooth drag without browser interference */
 }
 
-/* Mobile: sit above header pills bar + bottom nav (~50px pills bar + 68px nav + safe area) */
+/* Mobile: sit above header pills bar + bottom nav (~50px pills bar + nav) */
 @media (max-width: 1023px) {
     .canvas-add-overlay {
-        bottom: calc(50px + 68px + env(safe-area-inset-bottom) + 20px); /* Extra 20px clearance */
+        bottom: calc(50px + var(--bottom-nav-height) + 20px); /* Extra 20px clearance */
     }
 }
 
@@ -255,7 +255,7 @@
 /* Mobile: sit above the bottom nav with proper spacing */
 @media (max-width: 1023px) {
     .canvas-header-pills-bar {
-        bottom: calc(68px + env(safe-area-inset-bottom));
+        bottom: var(--bottom-nav-height);
         padding: 8px 12px 8px 12px;
         background: linear-gradient(to top, var(--md-sys-color-surface-container) 85%, transparent);
     }
