@@ -1,41 +1,38 @@
 /**
  * Canvas Add Overlay Drag Controller
  *
- * Allows users to tap-and-hold the drag handle to reposition the add overlay
- * along the left or right edges of the canvas viewport.
+ * Moves the add menu (list, note, header) by its dotted handle. The menu
+ * follows the finger exactly, stays at the height where the user lets go, and
+ * slides to the nearest side of the canvas.
  *
  * WCAG Compliance:
- * - 2.5.1: Provides keyboard alternative (arrow keys) to gesture-based repositioning
- * - 2.5.2: Up-event activation prevents accidental drags
- * - 2.5.4: Motion alternatives provided via keyboard controls
+ * - 2.5.7: The arrow keys do the same as the drag
+ * - 2.5.2: A tap does not move the menu
  * - 4.1.3: Position changes announced via aria-live region
  */
+
+const DRAG_THRESHOLD = 4; // px of movement that starts a drag
+const SIDE_MARGIN = 16; // px between the menu and the side of the canvas
+const GAP = 12; // px between the menu and the controls above and below it
+const KEY_STEP = 40; // px for each arrow key press
+
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 export function createOverlayDragController(overlayEl, viewportEl) {
     if (!overlayEl || !viewportEl) return null;
 
     // ── State ────────────────────────────────────────────────────────
-    let isDragging = false;
-    let startY = 0;
     let currentSide = 'right'; // 'left' or 'right'
-    let currentBottom = null; // distance from bottom in px
-    let holdTimer = null;
-    let momentumAnimationId = null;
-    const HOLD_DURATION = 300; // ms to activate drag mode
-
-    // Momentum tracking
-    const positionHistory = []; // [{y, time}, ...]
-    const MAX_HISTORY_AGE = 100; // ms to keep for velocity calculation
-    const FRICTION = 0.85; // deceleration per frame (lower = faster stop)
-    const MIN_VELOCITY = 0.1; // pixels/ms threshold to stop momentum
-    const MAX_VELOCITY = 1.5; // pixels/ms cap to prevent flinging
+    // One finger or mouse from press to release:
+    // { id, startX, startY, dragging, limits, dx, dy }
+    let press = null;
 
     // Create drag handle
     const handle = document.createElement('div');
     handle.className = 'canvas-add-overlay__drag-handle';
     handle.setAttribute('role', 'button');
     handle.setAttribute('tabindex', '0');
-    handle.setAttribute('aria-label', 'Move toolbar. Tap and hold to reposition, or use arrow keys.');
+    handle.setAttribute('aria-label', 'Move toolbar. Drag, or use the arrow keys.');
     handle.innerHTML = `
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
             <circle cx="8" cy="6" r="1.5" fill="currentColor"/>
@@ -56,266 +53,141 @@ export function createOverlayDragController(overlayEl, viewportEl) {
     announcer.setAttribute('aria-atomic', 'true');
     document.body.appendChild(announcer);
 
-    // ── Helpers ──────────────────────────────────────────────────────
+    // ── Position ─────────────────────────────────────────────────────
 
-    const isMobile = () => window.matchMedia('(max-width: 1023px)').matches;
-
-    function getBounds() {
-        const viewportRect = viewportEl.getBoundingClientRect();
-        const overlayHeight = overlayEl.offsetHeight || 120;
-
-        // Top bound: overlay must stay within viewport (with 16px padding)
-        const maxBottom = viewportRect.height - overlayHeight - 16;
-
-        // Bottom bound: account for fixed chrome on mobile
-        let minBottom;
-        if (isMobile()) {
-            // Bottom nav (~68px) + safe area + header pills bar (~50px) + clearance
-            const bottomNav = document.querySelector('.bottom-nav');
-            const pillsBar = document.querySelector('.canvas-header-pills-bar');
-            const navHeight = bottomNav ? bottomNav.offsetHeight : 68;
-            const pillsHeight = (pillsBar && !pillsBar.matches(':empty')) ? pillsBar.offsetHeight : 0;
-            minBottom = navHeight + pillsHeight + 20;
-        } else {
-            minBottom = 24; // Desktop: just some padding from bottom
-        }
-
-        return { minBottom, maxBottom };
+    // How far the menu can move from where it is now. Zero is always allowed,
+    // so the menu never jumps when the user picks it up.
+    function getMoveLimits() {
+        const menu = overlayEl.getBoundingClientRect();
+        const area = viewportEl.getBoundingClientRect();
+        const edge = (selector, side, fallback) => {
+            const rect = document.querySelector(selector)?.getBoundingClientRect();
+            return rect?.height ? rect[side] : fallback;
+        };
+        const top = Math.max(area.top, edge('.canvas-zoom-overlay', 'bottom', area.top)) + GAP;
+        const bottom = Math.min(
+            area.bottom,
+            edge('.bottom-nav', 'top', area.bottom),
+            edge('.canvas-header-pills-bar:not(:empty)', 'top', area.bottom),
+        ) - GAP;
+        return {
+            minX: Math.min(0, area.left + SIDE_MARGIN - menu.left),
+            maxX: Math.max(0, area.right - SIDE_MARGIN - menu.right),
+            minY: Math.min(0, top - menu.top),
+            maxY: Math.max(0, bottom - menu.bottom),
+        };
     }
 
-    function clampBottom(bottom) {
-        const { minBottom, maxBottom } = getBounds();
-        return Math.max(minBottom, Math.min(maxBottom, bottom));
-    }
-
-    function getComputedBottom() {
-        const styles = window.getComputedStyle(overlayEl);
-        return parseInt(styles.bottom, 10) || 0;
-    }
-
-    function recordPointerPosition(clientY) {
-        const now = Date.now();
-        positionHistory.push({ y: clientY, time: now });
-
-        // Prune old entries
-        const cutoffTime = now - MAX_HISTORY_AGE;
-        while (positionHistory.length > 0 && positionHistory[0].time < cutoffTime) {
-            positionHistory.shift();
-        }
-    }
-
-    function calculateVelocity() {
-        if (positionHistory.length < 2) return 0;
-
-        const first = positionHistory[0];
-        const last = positionHistory[positionHistory.length - 1];
-        const deltaY = last.y - first.y;
-        const deltaTime = last.time - first.time;
-
-        if (deltaTime <= 0) return 0;
-
-        // Cap velocity to prevent flinging
-        const raw = deltaY / deltaTime;
-        return Math.sign(raw) * Math.min(Math.abs(raw), MAX_VELOCITY);
-    }
-
-    function applyMomentum(velocityPixelsPerMs) {
-        // Cancel any existing momentum animation
-        if (momentumAnimationId) {
-            cancelAnimationFrame(momentumAnimationId);
-        }
-
-        let velocity = velocityPixelsPerMs;
-        let lastBottom = currentBottom;
-        const cachedBounds = getBounds();
-        let lastTimestamp = null;
-
-        function clampWithCached(bottom) {
-            return Math.max(cachedBounds.minBottom, Math.min(cachedBounds.maxBottom, bottom));
-        }
-
-        function animateMomentum(timestamp) {
-            if (Math.abs(velocity) < MIN_VELOCITY) {
-                momentumAnimationId = null;
-                return;
-            }
-
-            const dt = lastTimestamp ? timestamp - lastTimestamp : 16;
-            lastTimestamp = timestamp;
-
-            // Apply velocity using actual frame time
-            const deltaY = velocity * dt;
-            const newBottom = clampWithCached(lastBottom - deltaY);
-            applyBottom(newBottom);
-            lastBottom = newBottom;
-
-            // Apply friction
-            velocity *= FRICTION;
-
-            // Continue animation
-            momentumAnimationId = requestAnimationFrame(animateMomentum);
-        }
-
-        requestAnimationFrame(animateMomentum);
+    // Down is positive, as in clientY
+    function shiftBottom(dy) {
+        const bottom = parseFloat(window.getComputedStyle(overlayEl).bottom) || 0;
+        overlayEl.style.bottom = `${bottom - dy}px`;
     }
 
     function applySide(side) {
         currentSide = side;
-        overlayEl.style.left = side === 'left' ? '16px' : 'auto';
-        overlayEl.style.right = side === 'right' ? '16px' : 'auto';
+        overlayEl.style.left = side === 'left' ? `${SIDE_MARGIN}px` : 'auto';
+        overlayEl.style.right = side === 'right' ? `${SIDE_MARGIN}px` : 'auto';
         overlayEl.dataset.side = side;
+    }
 
-        // Announce position change
+    function moveToSide(side) {
+        applySide(side);
         announcer.textContent = `Toolbar moved to ${side} side`;
     }
 
-    function applyBottom(bottom) {
-        currentBottom = bottom;
-        overlayEl.style.bottom = `${bottom}px`;
-    }
+    // ── Drag ─────────────────────────────────────────────────────────
 
-    function startDrag(clientY) {
-        isDragging = true;
-        startY = clientY;
-        currentBottom = getComputedBottom();
-
-        // Cancel any in-progress momentum
-        if (momentumAnimationId) {
-            cancelAnimationFrame(momentumAnimationId);
-            momentumAnimationId = null;
-        }
-
+    function startDrag() {
+        press.dragging = true;
+        press.limits = getMoveLimits();
         overlayEl.classList.add('is-dragging');
         handle.setAttribute('aria-pressed', 'true');
-
-        // Announce drag start
-        announcer.textContent = 'Drag mode active. Move toolbar up or down, then release.';
     }
 
-    function handleMove(clientY) {
-        if (!isDragging) return;
-
-        // Track position for momentum calculation
-        recordPointerPosition(clientY);
-
-        // Move the overlay WITH the finger (positive clientY delta = moving down)
-        const deltaY = clientY - startY;
-        const newBottom = clampBottom(currentBottom - deltaY);
-        applyBottom(newBottom);
+    // Always from the point of the press. Adding each step to the last position
+    // counted the same movement again and again, and the menu ran away.
+    function drag(e) {
+        const { limits } = press;
+        press.dx = clamp(e.clientX - press.startX, limits.minX, limits.maxX);
+        press.dy = clamp(e.clientY - press.startY, limits.minY, limits.maxY);
+        overlayEl.style.transform = `translate(${press.dx}px, ${press.dy}px)`;
     }
 
-    function endDrag(clientX) {
-        if (!isDragging) return;
+    function endDrag() {
+        const dropped = overlayEl.getBoundingClientRect();
+        const area = viewportEl.getBoundingClientRect();
+        const center = dropped.left + dropped.width / 2;
+        const side = center < area.left + area.width / 2 ? 'left' : 'right';
 
-        isDragging = false;
         overlayEl.classList.remove('is-dragging');
         handle.setAttribute('aria-pressed', 'false');
 
-        // Calculate velocity from position history for momentum
-        const velocity = calculateVelocity();
-
-        // Snap to nearest side based on final pointer X position
-        const viewportRect = viewportEl.getBoundingClientRect();
-        const centerX = viewportRect.left + viewportRect.width / 2;
-        const newSide = clientX < centerX ? 'left' : 'right';
-
-        if (newSide !== currentSide) {
-            applySide(newSide);
-        } else {
-            announcer.textContent = `Toolbar position updated on ${currentSide} side`;
+        // Put the menu in its final place, then slide it there from where it was dropped
+        overlayEl.style.transform = '';
+        shiftBottom(press.dy);
+        applySide(side);
+        const offsetX = dropped.left - overlayEl.getBoundingClientRect().left;
+        if (offsetX) {
+            overlayEl.style.transform = `translate(${offsetX}px, 0px)`;
+            void overlayEl.offsetWidth; // apply the start position before the transition
+            overlayEl.classList.add('is-settling');
+            overlayEl.style.transform = '';
         }
-
-        // Apply momentum only if velocity is significant (raised threshold)
-        if (Math.abs(velocity) > 0.5) {
-            applyMomentum(velocity);
-        }
-
-        // Clear position history after drag ends
-        positionHistory.length = 0;
+        announcer.textContent = `Toolbar moved. It is on the ${side} side.`;
     }
 
-    // ── Pointer Events (Touch + Mouse) ──────────────────────────────
-
-    handle.addEventListener('pointerdown', (e) => {
+    const onPointerDown = (e) => {
+        if (press || !e.isPrimary || e.button > 0) return;
         e.preventDefault();
-        e.stopPropagation();
-
-        // Start hold timer
-        holdTimer = setTimeout(() => {
-            startDrag(e.clientY);
-        }, HOLD_DURATION);
-    });
-
-    const onWindowMove = (e) => {
-        if (isDragging) {
-            e.preventDefault();
-            handleMove(e.clientY);
-        }
+        e.stopPropagation(); // do not pan the canvas
+        overlayEl.classList.remove('is-settling');
+        press = { id: e.pointerId, startX: e.clientX, startY: e.clientY, dragging: false, limits: null, dx: 0, dy: 0 };
+        try {
+            handle.setPointerCapture(e.pointerId);
+        } catch { /* the window listeners below still get the events */ }
     };
 
-    const onWindowUp = (e) => {
-        // Clear hold timer if release before hold duration
-        if (holdTimer) {
-            clearTimeout(holdTimer);
-            holdTimer = null;
+    const onPointerMove = (e) => {
+        if (!press || e.pointerId !== press.id) return;
+        if (!press.dragging) {
+            if (Math.hypot(e.clientX - press.startX, e.clientY - press.startY) < DRAG_THRESHOLD) return;
+            startDrag();
         }
-
-        if (isDragging) {
-            e.preventDefault();
-            endDrag(e.clientX);
-        }
+        drag(e);
     };
 
-    const onWindowCancel = () => {
-        if (holdTimer) {
-            clearTimeout(holdTimer);
-            holdTimer = null;
-        }
-        if (isDragging) {
-            isDragging = false;
-            overlayEl.classList.remove('is-dragging');
-            handle.setAttribute('aria-pressed', 'false');
-            announcer.textContent = 'Drag cancelled';
-        }
-        // Clear position history
-        positionHistory.length = 0;
+    // The system can cancel a drag, for example for a call. Then the menu also stays where it is.
+    const onPointerEnd = (e) => {
+        if (!press || e.pointerId !== press.id) return;
+        if (press.dragging) endDrag();
+        press = null;
     };
 
-    window.addEventListener('pointermove', onWindowMove);
-    window.addEventListener('pointerup', onWindowUp);
-    window.addEventListener('pointercancel', onWindowCancel);
+    handle.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
 
-    // ── Keyboard Controls (WCAG 2.5.1 alternative) ──────────────────
+    // ── Keyboard Controls (WCAG 2.5.7 alternative) ──────────────────
 
     handle.addEventListener('keydown', (e) => {
-        const step = 40; // px per arrow key press
-
-        switch (e.key) {
-            case 'ArrowUp':
-                e.preventDefault();
-                applyBottom(clampBottom(getComputedBottom() + step));
-                announcer.textContent = `Toolbar moved up`;
-                break;
-            case 'ArrowDown':
-                e.preventDefault();
-                applyBottom(clampBottom(getComputedBottom() - step));
-                announcer.textContent = `Toolbar moved down`;
-                break;
-            case 'ArrowLeft':
-                e.preventDefault();
-                applySide('left');
-                break;
-            case 'ArrowRight':
-                e.preventDefault();
-                applySide('right');
-                break;
-            case 'Enter':
-            case ' ':
-                e.preventDefault();
-                // Toggle sides on Enter/Space
-                applySide(currentSide === 'left' ? 'right' : 'left');
-                break;
-        }
+        const step = (dy, message) => {
+            const { minY, maxY } = getMoveLimits();
+            shiftBottom(clamp(dy, minY, maxY));
+            announcer.textContent = message;
+        };
+        const actions = {
+            ArrowUp: () => step(-KEY_STEP, 'Toolbar moved up'),
+            ArrowDown: () => step(KEY_STEP, 'Toolbar moved down'),
+            ArrowLeft: () => moveToSide('left'),
+            ArrowRight: () => moveToSide('right'),
+            Enter: () => moveToSide(currentSide === 'left' ? 'right' : 'left'),
+        };
+        const action = actions[e.key === ' ' ? 'Enter' : e.key];
+        if (!action) return;
+        e.preventDefault();
+        action();
     });
 
     // ── Init ─────────────────────────────────────────────────────────
@@ -325,14 +197,10 @@ export function createOverlayDragController(overlayEl, viewportEl) {
 
     return {
         getSide: () => currentSide,
-        setSide: applySide,
-        getBottom: () => currentBottom || getComputedBottom(),
-        setBottom: applyBottom,
         destroy: () => {
-            if (momentumAnimationId) cancelAnimationFrame(momentumAnimationId);
-            window.removeEventListener('pointermove', onWindowMove);
-            window.removeEventListener('pointerup', onWindowUp);
-            window.removeEventListener('pointercancel', onWindowCancel);
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', onPointerEnd);
+            window.removeEventListener('pointercancel', onPointerEnd);
             announcer.remove();
             handle.remove();
         },

@@ -177,7 +177,8 @@ export function createCardManager(surfaceEl, engine, options = {}) {
 
     // ── Idea Bubbles ────────────────────────────────────────────
 
-    function populateCardIdeas(cardEl, categoryName, ideas, palette) {
+    // Not named `ideas`: that would hide the ideas store from the swipe actions below
+    function populateCardIdeas(cardEl, categoryName, ideasList, palette) {
         const container = cardEl.querySelector('.canvas-card__ideas');
         if (!container) return;
 
@@ -188,7 +189,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
         cleanupCardSwipe(cardEl);
 
         const lowerName = categoryName.trim().toLowerCase();
-        const filtered = ideas.filter(idea => {
+        const filtered = ideasList.filter(idea => {
             if (idea.archived || idea.hidden) return false;
             const cats = idea.categories || (idea.category ? [idea.category] : []);
             return cats.some(c => c.trim().toLowerCase() === lowerName);

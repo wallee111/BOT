@@ -76,6 +76,10 @@ Format: `- YYYY-MM-DD — type(scope): what changed — reference`
 - 2026-12-28 — feat(capture): add the Category, Feed and Hidden tabs — audit ref: none (Will's request)
 - 2026-12-28 — feat(capture): show only the latest pinned idea, with an arrow to open the others; save `pinnedAt` on each pin — audit ref: none (Will's request)
 - 2026-12-28 — deploy(prod): Hosting with the Capture page changes above; no rules or functions changes
+- 2026-12-28 — fix(canvas): make swipe archive and delete work; the list parameter `ideas` hid the ideas store — audit ref: none (Will's report)
+- 2026-12-28 — fix(canvas): make the add menu follow the finger exactly; each move added the total distance again, and the release threw the menu — audit ref: none (Will's report)
+- 2026-12-28 — fix(ideas): keep the page size on iOS when you edit or add an idea; the text fields are 16px on touch screens — audit ref: none (found in the Canvas check)
+- 2026-12-28 — deploy(prod): Hosting with the Canvas and text field fixes above; no rules or functions changes
 
 ## 2026-12 audit: status of each item
 
