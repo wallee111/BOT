@@ -95,7 +95,6 @@
     flex-direction: column;
     gap: 8px;
     align-items: flex-end;
-    transition: left 0.2s ease, right 0.2s ease;
     touch-action: none; /* Allow smooth drag without browser interference */
 }
 
@@ -113,11 +112,20 @@
     align-items: flex-start;
 }
 
-/* Dragging state — remove all transitions for immediate feedback */
 .canvas-add-overlay.is-dragging {
-    transition: none !important;
     opacity: 0.9;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    will-change: transform;
+}
+
+/* After release: slide to the nearest side */
+.canvas-add-overlay.is-settling {
+    transition: transform 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .canvas-add-overlay.is-settling {
+        transition: none;
+    }
 }
 
 /* ── Drag Handle ──────────────────────────────────────────────── */
@@ -871,6 +879,14 @@
 .canvas-card__add-input:focus {
     outline: none;
     border-color: var(--md-sys-color-primary);
+}
+
+/* iOS zooms into a text field smaller than 16px, and the page stays zoomed in */
+@media (pointer: coarse) {
+    .canvas-card .inline-edit__input,
+    .canvas-card__add-input {
+        font-size: 1rem;
+    }
 }
 
 .canvas-card__add-actions {

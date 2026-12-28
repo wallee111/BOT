@@ -2534,6 +2534,13 @@ button:active {
     border-color: var(--md-sys-color-secondary);
 }
 
+/* iOS zooms into a text field smaller than 16px, and the page stays zoomed in */
+@media (pointer: coarse) {
+    .inline-edit__input {
+        font-size: 1rem;
+    }
+}
+
 .inline-edit__actions {
     display: flex;
     gap: 0.5rem;
