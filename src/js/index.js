@@ -16,6 +16,9 @@ import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { parseDeepLink, consumeUrlParams } from '../lib/deep-links.js';
 import { attachPromoteAction } from '../lib/idea-promotion.js';
 import { hapticImpact, hapticSelection } from '../lib/haptics.js';
+import { watchKeyboardInset } from '../lib/keyboard-inset.js';
+import { createFeedTabs } from '../lib/feed-tabs.js';
+import { countIdeasByCategory, filterIdeasByCategory, UNCATEGORIZED } from '../lib/category-stats.js';
 
 // --- Constants ---
 const CATEGORY_COLLATOR = new Intl.Collator(undefined, { sensitivity: 'base' });
@@ -29,12 +32,18 @@ const pinnedFeed = $('#pinnedFeed');
 const ideasFeed = $('#ideasFeed');
 const feedCount = $('#feedCount');
 const pinnedCount = $('#pinnedCount');
-const hiddenSection = $('#hiddenSection');
+const pinnedToggle = $('#pinnedToggle');
+const mainPanel = $('#mainPanel');
 const hiddenFeed = $('#hiddenFeed');
-const hiddenCount = $('#hiddenCount');
-const hiddenToggle = $('#hiddenToggle');
+const categoryFeed = $('#categoryFeed');
 
-// Quick capture bar (top of the dashboard)
+// Feed tabs
+const feedTabList = $('#feedTabs');
+const categoryTab = $('#tabCategory');
+const categoryTabLabel = $('#tabCategoryLabel');
+const feedCategoryMenu = $('#feedCategoryMenu');
+
+// Quick capture bar (bottom of the page on phones, top on desktop)
 const captureForm = $('#ideaForm');
 const textInput = $('#text');
 const categorySelect = $('#categorySelect');
@@ -54,7 +63,9 @@ let state = {
     availableCategories: [],
     categoryPalette: {},
     categoryUsage: {},
-    hiddenExpanded: false,
+    activeFeed: 'main', // 'category' | 'main' | 'hidden'
+    feedCategory: '', // the category that the Category tab shows
+    pinsExpanded: false, // false: only the latest pinned idea is on screen
 };
 
 // --- Initialization ---
@@ -124,7 +135,11 @@ async function initialize() {
 onDomReady(() => {
     initialize().catch(console.error);
     initQuickCapture();
-    initHiddenToggle();
+    initFeedTabs();
+    pinnedToggle?.addEventListener('click', () => {
+        state.pinsExpanded = !state.pinsExpanded;
+        renderDashboard(state.allIdeas);
+    });
 });
 
 // --- Quick Capture Bar ---
@@ -135,6 +150,20 @@ const prefersAutoFocus = () =>
 
 function initQuickCapture() {
     captureForm?.addEventListener('submit', handleIdeaSave);
+    watchKeyboardInset();
+    publishCaptureBarHeight();
+    // The bar moves with the keyboard, so an open menu must follow it
+    window.visualViewport?.addEventListener('resize', () => {
+        if (inputCategoryMenu?.classList.contains('is-open')) positionInputCategoryMenu();
+    });
+
+    // Keep the focus in the text field when a button is tapped. Without this,
+    // iOS closes the keyboard and the bar jumps away from the finger.
+    [captureForm, inputCategoryMenu].forEach((el) => {
+        el?.addEventListener('mousedown', (e) => {
+            if (e.target.closest('button')) e.preventDefault();
+        });
+    });
 
     // Show the category and send controls only while the bar is in use
     captureForm?.addEventListener('focusin', () => setCaptureActive(true));
@@ -191,6 +220,14 @@ function initQuickCapture() {
         // focusin does not fire when the window itself is not focused yet
         setCaptureActive(true);
     }
+}
+
+// Toasts sit just above the bar, which grows with the text and the controls
+function publishCaptureBarHeight() {
+    if (!captureForm || !window.ResizeObserver) return;
+    new ResizeObserver(() => {
+        document.body.style.setProperty('--capture-bar-height', `${captureForm.offsetHeight}px`);
+    }).observe(captureForm);
 }
 
 function setCaptureActive(active) {
@@ -256,16 +293,27 @@ function toggleInputCategoryMenu() {
     if (isOpen) { closeInputCategoryMenu(); return; }
     populateInputCategoryMenu();
 
-    // The bar sits at the top of the page, so the menu opens below the button
-    const rect = categorySelectBtn.getBoundingClientRect();
-    const availableHeight = window.innerHeight - rect.bottom - 16;
-    const menuHeight = Math.min(340, availableHeight);
-    inputCategoryMenu.style.top = `${rect.bottom + 8}px`;
-    inputCategoryMenu.style.left = `${rect.left}px`;
-    inputCategoryMenu.style.bottom = 'auto';
-    inputCategoryMenu.style.maxHeight = `${menuHeight}px`;
+    positionInputCategoryMenu();
     inputCategoryMenu.style.zIndex = '250';
     inputCategoryMenu.classList.add('is-open');
+}
+
+function positionInputCategoryMenu() {
+    // Open toward the side with more space: up on phones, down on desktop
+    const rect = categorySelectBtn.getBoundingClientRect();
+    const pageHeight = document.documentElement.clientHeight;
+    const spaceAbove = rect.top;
+    const keyboard = parseFloat(document.documentElement.style.getPropertyValue('--keyboard-inset')) || 0;
+    const spaceBelow = pageHeight - keyboard - rect.bottom;
+    const opensUp = spaceAbove > spaceBelow;
+    // Going up, stop below the status bar (main content starts under it)
+    const topEdge = parseFloat(getComputedStyle($('.main-content-wrap')).paddingTop) || 0;
+    const availableHeight = opensUp ? spaceAbove - topEdge - 8 : spaceBelow - 16;
+    inputCategoryMenu.classList.toggle('md3-menu--up', opensUp);
+    inputCategoryMenu.style.top = opensUp ? 'auto' : `${rect.bottom + 8}px`;
+    inputCategoryMenu.style.bottom = opensUp ? `${pageHeight - rect.top + 8}px` : 'auto';
+    inputCategoryMenu.style.left = `${rect.left}px`;
+    inputCategoryMenu.style.maxHeight = `${Math.min(340, availableHeight)}px`;
 }
 
 function closeInputCategoryMenu() {
@@ -394,40 +442,126 @@ document.addEventListener('click', (e) => {
     }
 });
 
-// --- Hidden Section Toggle ---
+// --- Feed Tabs ---
 
-function initHiddenToggle() {
-    hiddenToggle?.addEventListener('click', () => {
-        state.hiddenExpanded = !state.hiddenExpanded;
-        hiddenToggle.setAttribute('aria-expanded', state.hiddenExpanded ? 'true' : 'false');
-        hiddenFeed.hidden = !state.hiddenExpanded;
-        hiddenToggle.closest('.dash-section')?.classList.toggle('is-expanded', state.hiddenExpanded);
+function initFeedTabs() {
+    if (!feedTabList) return;
+    createFeedTabs(feedTabList, {
+        onChange: (feed) => {
+            state.activeFeed = feed;
+            closeFeedCategoryMenu();
+            renderDashboard(state.allIdeas);
+        },
     });
+
+    // A click on Category always offers the choice of category. This listener is
+    // on the tab list, after the one above, so the feed has changed already.
+    feedTabList.addEventListener('click', (e) => {
+        if (!categoryTab?.contains(e.target)) return;
+        if (feedCategoryMenu.classList.contains('is-open')) closeFeedCategoryMenu();
+        else openFeedCategoryMenu({ focus: e.detail === 0 }); // detail 0: keyboard
+    });
+
+    // The button in the empty Category feed
+    categoryFeed?.addEventListener('click', (e) => {
+        if (e.target.closest('[data-pick-category]')) openFeedCategoryMenu();
+    });
+
+    document.addEventListener('click', (e) => {
+        const inside = feedCategoryMenu?.contains(e.target) || categoryTab?.contains(e.target)
+            || e.target.closest('[data-pick-category]');
+        if (!inside) closeFeedCategoryMenu();
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && feedCategoryMenu?.classList.contains('is-open')) {
+            closeFeedCategoryMenu();
+            categoryTab?.focus();
+        }
+    });
+}
+
+function openFeedCategoryMenu({ focus = false } = {}) {
+    if (!feedCategoryMenu || !categoryTab) return;
+    const { active, uncategorizedActive } = countIdeasByCategory(getActiveIdeas(state.allIdeas));
+    const options = Object.keys(active)
+        .sort((a, b) => CATEGORY_COLLATOR.compare(a, b))
+        .map((name) => ({ value: name, label: name, count: active[name] }));
+    if (uncategorizedActive) {
+        options.push({ value: UNCATEGORIZED, label: 'Uncategorized', count: uncategorizedActive });
+    }
+
+    const list = document.createElement('div');
+    list.className = 'md3-menu__scroll';
+    options.forEach(({ value, label, count }) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'md3-menu__item';
+        const isSelected = value === state.feedCategory;
+        item.classList.toggle('is-selected', isSelected);
+        item.setAttribute('role', 'menuitemradio');
+        item.setAttribute('aria-checked', String(isSelected));
+        const name = document.createElement('span');
+        name.textContent = label;
+        const total = document.createElement('span');
+        total.className = 'feed-category-menu__count';
+        total.textContent = count;
+        item.append(name, total);
+        item.addEventListener('click', () => {
+            state.feedCategory = value;
+            categoryTabLabel.textContent = label;
+            closeFeedCategoryMenu();
+            renderDashboard(state.allIdeas);
+            categoryFeed.closest('.feed-scroll').scrollTop = 0;
+            categoryTab.focus();
+        });
+        list.appendChild(item);
+    });
+    if (!options.length) {
+        list.innerHTML = '<p class="feed-category-menu__empty">No categories yet.</p>';
+    }
+    feedCategoryMenu.replaceChildren(list);
+
+    const rect = categoryTab.getBoundingClientRect();
+    feedCategoryMenu.style.top = `${rect.bottom + 8}px`;
+    feedCategoryMenu.style.left = `${rect.left}px`;
+    feedCategoryMenu.classList.add('is-open');
+    categoryTab.setAttribute('aria-expanded', 'true');
+    if (focus) requestAnimationFrame(() => (list.querySelector('.is-selected') || list.querySelector('button'))?.focus());
+}
+
+function closeFeedCategoryMenu() {
+    feedCategoryMenu?.classList.remove('is-open');
+    categoryTab?.setAttribute('aria-expanded', 'false');
 }
 
 // --- Dashboard Rendering ---
 
+const getActiveIdeas = (ideas) => ideas.filter(i => !i.archived && !i.hidden);
+
 function renderDashboard(ideas) {
-    const ordered = [...ideas].sort((a, b) => a.createdAt - b.createdAt);
-    const activePool = ordered.filter(i => !i.archived && !i.hidden);
+    const ordered = [...ideas].sort((a, b) => b.createdAt - a.createdAt);
+    const activePool = getActiveIdeas(ordered);
     computeCategoryUsage(activePool);
 
-    const pinnedIdeas = activePool.filter(i => i.pinned);
-    const hiddenIdeas = ordered.filter(i => !i.archived && i.hidden);
-
-    // Show/hide first-run empty state
     renderFirstRunEmpty(ideas);
 
-    renderPinnedSection(pinnedIdeas);
+    // One idea can be in two feeds, and comment threads find an idea by its id.
+    // So only the feed on screen has content.
+    [pinnedFeed, ideasFeed, categoryFeed, hiddenFeed].forEach(feed => feed?.replaceChildren());
 
-    renderFeedSection(activePool.filter(i => !i.pinned && !shouldHideFromFeed(i)));
-
-    renderHiddenSection(hiddenIdeas);
+    if (state.activeFeed === 'category') {
+        renderCategoryFeed(activePool);
+    } else if (state.activeFeed === 'hidden') {
+        renderHiddenFeed(ordered.filter(i => !i.archived && i.hidden));
+    } else {
+        renderPinnedSection(activePool.filter(i => i.pinned));
+        renderFeedSection(activePool.filter(i => !i.pinned && !shouldHideFromFeed(i)));
+    }
 }
 
 function renderFirstRunEmpty(ideas) {
-    const dashboard = document.getElementById('dashboard');
-    if (!dashboard) return;
+    if (!mainPanel) return;
 
     const existingEmpty = document.getElementById('firstRunEmpty');
 
@@ -439,9 +573,9 @@ function renderFirstRunEmpty(ideas) {
             emptyEl.setAttribute('aria-live', 'polite');
             emptyEl.innerHTML = `
                 <p class="dash-empty__headline">No ideas yet</p>
-                <p class="dash-empty__hint">Tap <strong>+</strong> to capture your first thought.</p>
+                <p class="dash-empty__hint">Type in the box to capture your first thought.</p>
             `;
-            dashboard.prepend(emptyEl);
+            mainPanel.prepend(emptyEl);
         }
     } else {
         existingEmpty?.remove();
@@ -451,17 +585,27 @@ function renderFirstRunEmpty(ideas) {
 function renderPinnedSection(pinnedIdeas) {
     if (!pinnedFeed || !pinnedSection) return;
 
-    // Sort: most recently pinned/created first
+    // Latest pin first. Ideas pinned before pinnedAt existed use their creation time.
     const sorted = [...pinnedIdeas].sort((a, b) => (b.pinnedAt || b.createdAt) - (a.pinnedAt || a.createdAt));
 
     if (pinnedCount) pinnedCount.textContent = sorted.length ? `${sorted.length}` : '';
+
+    if (sorted.length < 2) state.pinsExpanded = false;
+    pinnedSection.classList.toggle('is-expanded', state.pinsExpanded);
+    if (pinnedToggle) {
+        pinnedToggle.hidden = sorted.length < 2;
+        pinnedToggle.setAttribute('aria-expanded', String(state.pinsExpanded));
+        pinnedToggle.setAttribute('aria-label', state.pinsExpanded
+            ? 'Show only the latest pinned idea'
+            : `Show all ${sorted.length} pinned ideas`);
+    }
 
     if (!sorted.length) {
         pinnedFeed.innerHTML = '<p class="dash-empty">Pin your important ideas to see them here.</p>';
         return;
     }
 
-    renderIdeaList(pinnedFeed, sorted, { hiddenView: false });
+    renderIdeaList(pinnedFeed, state.pinsExpanded ? sorted : sorted.slice(0, 1), { hiddenView: false });
 }
 
 function isCategoryHiddenInFeed(name) {
@@ -494,20 +638,29 @@ function renderFeedSection(feedIdeas) {
     renderIdeaList(ideasFeed, sorted, { hiddenView: false });
 }
 
-function renderHiddenSection(hiddenIdeas) {
-    if (!hiddenFeed || !hiddenSection) return;
+function renderCategoryFeed(activeIdeas) {
+    if (!categoryFeed) return;
 
-    if (!hiddenIdeas.length) {
-        hiddenSection.hidden = true;
+    if (!state.feedCategory) {
+        categoryFeed.innerHTML = `
+            <div class="dash-empty">
+                <p class="dash-empty__hint">Pick a category to see its ideas.</p>
+                <button type="button" class="dash-empty__action" data-pick-category>Choose category</button>
+            </div>`;
         return;
     }
 
-    hiddenSection.hidden = false;
-    if (hiddenCount) hiddenCount.textContent = `${hiddenIdeas.length}`;
-
-    if (state.hiddenExpanded) {
-        renderIdeaList(hiddenFeed, hiddenIdeas, { hiddenView: true });
+    const matches = filterIdeasByCategory(activeIdeas, state.feedCategory);
+    if (!matches.length) {
+        categoryFeed.innerHTML = '<p class="dash-empty">No ideas in this category.</p>';
+        return;
     }
+    renderIdeaList(categoryFeed, matches, { hiddenView: false });
+}
+
+function renderHiddenFeed(hiddenIdeas) {
+    if (!hiddenFeed) return;
+    renderIdeaList(hiddenFeed, hiddenIdeas, { hiddenView: true });
 }
 
 // --- Shared Idea List Renderer ---
@@ -544,7 +697,7 @@ function renderIdeaList(container, list, { hiddenView = false } = {}) {
     container.innerHTML = '';
 
     if (!list.length) {
-        container.innerHTML = `<p class="dash-empty">${hiddenView ? 'Hidden items will appear here.' : 'Nothing here yet.'}</p>`;
+        container.innerHTML = `<p class="dash-empty">${hiddenView ? 'Ideas you hide will show up here.' : 'Nothing here yet.'}</p>`;
         return;
     }
 

@@ -28,6 +28,7 @@ function normalizeIdeaObject(source = {}, fallbackId) {
     archived: Boolean(data.archived),
     hidden: Boolean(data.hidden),
     pinned: Boolean(data.pinned),
+    pinnedAt: Number(data.pinnedAt) || 0, // 0: not pinned, or pinned before this field existed
     promotedToNoteId: typeof data.promotedToNoteId === 'string' ? data.promotedToNoteId : '',
   };
 }
@@ -75,7 +76,7 @@ export function createIdeasStore(deps, writer) {
 
   writer.register('setIdeaPinned', async (payload) => {
     const docRef = firestore.doc(collectionRef, payload.id);
-    await firestore.updateDoc(docRef, { pinned: payload.pinned });
+    await firestore.updateDoc(docRef, { pinned: payload.pinned, pinnedAt: payload.pinnedAt });
     perfMonitor.trackWrite(1);
   });
 
@@ -133,6 +134,7 @@ export function createIdeasStore(deps, writer) {
       archived: normalized.archived,
       hidden: normalized.hidden,
       pinned: normalized.pinned,
+      pinnedAt: normalized.pinnedAt,
       userId,
     };
 
@@ -206,13 +208,15 @@ export function createIdeasStore(deps, writer) {
     const userId = await auth.getCurrentUserId();
     if (!userId) throw new Error('User must be authenticated');
 
+    const pinnedAt = pinned ? Date.now() : 0;
+
     await writer.run({
       type: 'setIdeaPinned',
-      payload: { id, pinned },
+      payload: { id, pinned, pinnedAt },
       userId,
       applyLocal: () => {
         store.updateCache((items) =>
-          items.map((i) => (i.id === id ? { ...i, pinned } : i))
+          items.map((i) => (i.id === id ? { ...i, pinned, pinnedAt } : i))
         );
       },
     });

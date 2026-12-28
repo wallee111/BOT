@@ -688,7 +688,7 @@
         border-right: none;
         /* Respect iOS status bar / Dynamic Island at top and 6-tab bottom nav at bottom */
         padding-top: env(safe-area-inset-top, 0px);
-        padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: var(--bottom-nav-height);
         transition: transform var(--md-sys-motion-duration-medium, 200ms) var(--md-sys-motion-easing-standard, ease);
         z-index: 10;
     }
@@ -711,7 +711,7 @@
 
     /* Editor panel empty state padding on mobile */
     .notes-editor-empty {
-        padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: var(--bottom-nav-height);
     }
 }
 

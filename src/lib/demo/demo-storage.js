@@ -123,7 +123,7 @@ function createDemoIdeas() {
     return store.update(id, { hidden, pinned: false });
   }
   function setPinned(id, pinned) {
-    return store.update(id, { pinned });
+    return store.update(id, { pinned, pinnedAt: pinned ? Date.now() : 0 });
   }
   function setCategories(id, categories) {
     return store.update(id, { categories, category: categories[0] || '' });

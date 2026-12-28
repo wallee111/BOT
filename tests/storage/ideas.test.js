@@ -60,6 +60,22 @@ describe('createIdeasStore', () => {
     expect(ideas.getCached().find(i => i.id === 'i1').pinned).toBe(false);
   });
 
+  it('setPinned saves the pin time, and clears it on unpin', async () => {
+    deps.firestore._seed('ideas', 'i1', { text: 'hello', userId: 'test-user', pinned: false });
+    ideas._setCache([{ id: 'i1', text: 'hello', userId: 'test-user', categories: [], category: '', tags: [], priority: '', createdAt: 1, archived: false, hidden: false, pinned: false }]);
+    const readDoc = async () => (await deps.firestore.getDoc(deps.firestore.doc(deps.firestore.collection('ideas'), 'i1'))).data();
+    const before = Date.now();
+
+    await ideas.setPinned('i1', true);
+    const saved = await readDoc();
+    expect(saved.pinned).toBe(true);
+    expect(saved.pinnedAt).toBeGreaterThanOrEqual(before);
+    expect(ideas.getCached()[0].pinnedAt).toBe(saved.pinnedAt);
+
+    await ideas.setPinned('i1', false);
+    expect(await readDoc()).toMatchObject({ pinned: false, pinnedAt: 0 });
+  });
+
   it('setCategories normalizes category array', async () => {
     deps.firestore._seed('ideas', 'i1', { text: 'hello', userId: 'test-user' });
     ideas._setCache([{ id: 'i1', text: 'hello', userId: 'test-user', categories: [], category: '', tags: [], priority: '', createdAt: 1, archived: false, hidden: false, pinned: false }]);

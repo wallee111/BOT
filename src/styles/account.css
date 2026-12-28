@@ -231,7 +231,7 @@ body {
 /* Mobile responsive */
 @media (max-width: 640px) {
     .settings-container {
-        margin: 20px auto;
+        margin: calc(20px + env(safe-area-inset-top, 0px)) auto 20px;
         padding: 16px;
     }
 
