@@ -11,6 +11,9 @@ import { escapeHtml } from '../lib/utils.js';
 import { showToast } from '../lib/toast.js';
 import { hapticImpact, hapticSelection } from '../lib/haptics.js';
 
+const NAVIGATE_ZOOM = 1;
+const NAVIGATE_PAD = 24;
+
 export function createHeaderManager(surfaceEl, pillContainerEl, engine, options = {}) {
     const dragStates = new WeakMap();
     const viewportEl = surfaceEl.parentElement;
@@ -123,12 +126,9 @@ export function createHeaderManager(surfaceEl, pillContainerEl, engine, options 
         const hx = parseFloat(match?.[1]) || 0;
         const hy = parseFloat(match?.[2]) || 0;
 
-        const currentZoom = engine.getState().zoom;
-        const pad = 24;
-        const targetPanX = pad - hx * currentZoom;
-        const targetPanY = pad - hy * currentZoom;
-
-        engine.animateTo(targetPanX, targetPanY, currentZoom);
+        // Always land at 100% so the section is readable from any zoom level
+        const padTop = parseFloat(getComputedStyle(viewportEl).scrollPaddingTop) || NAVIGATE_PAD;
+        engine.animateTo(NAVIGATE_PAD - hx * NAVIGATE_ZOOM, padTop - hy * NAVIGATE_ZOOM, NAVIGATE_ZOOM);
     }
 
     // ── Drag ────────────────────────────────────────────────────

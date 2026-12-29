@@ -327,6 +327,8 @@
 /* ── Viewport & Surface ──────────────────────────────────────── */
 
 .canvas-viewport {
+    /* Where a header stops after a click on its pill: below the iPhone status bar */
+    scroll-padding-top: calc(24px + env(safe-area-inset-top, 0px));
     flex: 1;
     overflow: hidden;
     position: relative;
