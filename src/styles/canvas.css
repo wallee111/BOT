@@ -776,32 +776,6 @@
     margin-top: 0.15rem;
 }
 
-.canvas-card .idea-hide {
-    font-size: 0.65rem;
-    padding: 2px 6px;
-}
-
-.canvas-card .idea-pin,
-.canvas-card .idea-thread {
-    width: 24px;
-    height: 24px;
-}
-
-.canvas-card .idea-thread[data-count]:not([data-count="0"]) {
-    width: auto;
-    padding: 0.25rem 0.4rem 0.25rem 0.35rem;
-}
-
-.canvas-card .idea-thread .thread-count-badge {
-    font-size: 0.6rem;
-}
-
-.canvas-card .idea-pin svg,
-.canvas-card .idea-thread svg {
-    width: 14px;
-    height: 14px;
-}
-
 .canvas-card__empty {
     color: var(--md-sys-color-on-surface-variant);
     font-style: italic;

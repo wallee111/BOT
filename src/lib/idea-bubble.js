@@ -15,6 +15,9 @@ export const PRIORITY_BADGES = {
 const PIN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l3.5 3.5h-2v6l2.5 2.5v1.5l-4-2.3-4 2.3v-1.5L10.5 13V7H8.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"></path></svg>';
 const THREAD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-4.5L12 21l-2.5-3.5H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="M8.5 9.5h7M8.5 13h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg>';
 const PROMOTE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path><path d="M15 3h6v6M21 3l-8.5 8.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>';
+// The Figma "Visibility off" icon, and its open-eye pair for the Hidden tab.
+const HIDE_ICON = '<svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.04975 3.807C9.79679 3.5988 11.564 3.96811 13.0814 4.85854C14.5988 5.74896 15.7832 7.11156 16.4535 8.73825C16.5164 8.90709 16.5164 9.09291 16.4535 9.26175C16.1779 9.93 15.8136 10.5581 15.3705 11.1292"></path><path d="M10.563 10.6185C10.1386 11.0284 9.57029 11.2551 8.98035 11.25C8.3904 11.2449 7.82608 11.0083 7.40891 10.5911C6.99174 10.1739 6.75511 9.6096 6.74998 9.01965C6.74486 8.42971 6.97164 7.86136 7.3815 7.437"></path><path d="M13.1093 13.1243C12.1144 13.7136 11.0044 14.0821 9.85465 14.2047C8.70486 14.3272 7.54215 14.2011 6.44542 13.8347C5.34869 13.4683 4.34359 12.8704 3.49832 12.0813C2.65305 11.2923 1.98739 10.3307 1.5465 9.26175C1.48362 9.09291 1.48362 8.90709 1.5465 8.73825C2.21147 7.12564 3.3815 5.77219 4.881 4.881"></path><path d="M1.5 1.5L16.5 16.5"></path></svg>';
+const UNHIDE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path><circle cx="12" cy="12" r="3"></circle></svg>';
 
 export function priorityTitle(priority = '') {
     return priority
@@ -99,8 +102,9 @@ export function renderIdeaBubble(idea, { palette = {}, variant, hiddenView = fal
     const addButton = editable
         ? `<button type="button" class="category-add-btn" data-category-add-trigger="${id}" aria-label="Add category" aria-haspopup="dialog"><span aria-hidden="true">+</span></button>`
         : '';
+    const hideLabel = hiddenView ? 'Unhide idea' : 'Hide idea';
     const hideButton = variant === 'feed'
-        ? `<button type="button" class="idea-hide" data-id="${id}" data-action="${hiddenView ? 'unhide' : 'hide'}" aria-label="${hiddenView ? 'Unhide idea' : 'Hide idea'}">${hiddenView ? 'Unhide' : 'Hide'}</button>`
+        ? `<button type="button" class="idea-hide" data-id="${id}" data-action="${hiddenView ? 'unhide' : 'hide'}" title="${hideLabel}" aria-label="${hideLabel}">${hiddenView ? UNHIDE_ICON : HIDE_ICON}</button>`
         : '';
     const textClass = variant === 'review' ? 'idea-text idea-text-preview' : 'idea-text';
 

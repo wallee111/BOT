@@ -728,6 +728,7 @@ function getCommentsStyles() {
         /* When count is present, let button grow to fit */
         .idea-thread[data-count]:not([data-count="0"]) {
             width: auto;
+            min-width: 40px;
             padding: 0.35rem 0.5rem 0.35rem 0.4rem;
         }
 

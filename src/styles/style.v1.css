@@ -2589,16 +2589,22 @@ button:active {
 }
 
 .idea-hide {
-    align-self: flex-end;
-    padding: 0.25rem 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 28px;
+    padding: 0 0.6rem;
     border-radius: var(--md-sys-shape-corner-full);
     border: 1px solid var(--md-sys-color-outline);
     background: rgba(var(--md-sys-color-on-surface-rgb), 0.04);
     color: var(--md-sys-color-on-surface);
-    font-size: var(--md-sys-typescale-label-small-size);
-    letter-spacing: var(--md-sys-typescale-label-small-tracking);
-    text-transform: uppercase;
     cursor: pointer;
+}
+
+.idea-hide svg {
+    width: 18px;
+    height: 18px;
 }
 
 .idea-hide:disabled {
@@ -2768,10 +2774,10 @@ button:active {
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    width: 24px;
-    height: 24px;
-    min-width: 24px;
-    min-height: 24px;
+    width: 32px;
+    height: 28px;
+    min-width: 32px;
+    min-height: 28px;
     padding: 0;
     transition: background var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing-standard),
         border-color var(--md-sys-motion-duration-medium) var(--md-sys-motion-easing-standard),
