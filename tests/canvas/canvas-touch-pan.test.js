@@ -51,6 +51,7 @@ beforeEach(() => {
   engine = createCanvasEngine(document.getElementById('viewport'), surface, {
     onGestureStart: () => { cards.unfocusCard(); notes.unfocusCard(); },
   });
+  engine.setPhysics({ glide: 0, softness: 0 }); // the canvas follows the finger exactly
   cards = createCardManager(surface, engine);
   notes = createNoteCardManager(surface, engine);
   card = cards.addCard('Work', 40, 40, [], {});

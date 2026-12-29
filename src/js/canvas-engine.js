@@ -8,6 +8,9 @@
  */
 
 import { classifyWheelEvent, computeWheelZoom } from '../lib/canvas-wheel.js';
+import {
+    DEFAULT_PAN_PHYSICS, createVelocityTracker, launchVelocity, stepGlide, followRatio,
+} from '../lib/pan-physics.js';
 
 const ZOOM_MIN = 0.25;
 const ZOOM_MAX = 3.0;
@@ -44,6 +47,15 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
     let twoFingerPanState = null; // { startMidX, startMidY, startPanX, startPanY }
 
     let animationId = null;
+
+    // Pan physics: `target` is where the finger or the glide wants the canvas to be
+    let physics = { ...DEFAULT_PAN_PHYSICS };
+    const fingerSpeed = createVelocityTracker();
+    const target = { x: 0, y: 0 };
+    let glideVelocity = null;
+    let motionId = null;
+    let lastFrameTime = 0;
+    let caughtGlide = false; // this touch stopped a glide, so it is not a tap
 
     // Desktop vs mobile detection
     const isDesktop = () => window.matchMedia('(pointer: fine)').matches;
@@ -101,6 +113,10 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
 
     function startPan(e) {
         pendingPan = null;
+        stopMotion();
+        stopAnimation();
+        fingerSpeed.reset();
+        fingerSpeed.add(e.timeStamp, e.clientX, e.clientY);
         state.isPanning = true;
         options.onGestureStart?.();
         state.panPointerId = e.pointerId;
@@ -111,6 +127,82 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
 
         viewportEl.setPointerCapture(e.pointerId);
         viewportEl.classList.add('is-panning');
+    }
+
+    // ── Pan physics (glide after you let go, soft drag) ─────────
+
+    function currentPhysics() {
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        return reduceMotion ? { ...physics, glide: 0, softness: 0 } : physics;
+    }
+
+    function panTo(x, y) {
+        target.x = x;
+        target.y = y;
+        if (currentPhysics().softness > 0) {
+            startMotion();
+            return;
+        }
+        state.panX = x;
+        state.panY = y;
+        applyTransform();
+    }
+
+    function startMotion() {
+        if (motionId) return;
+        lastFrameTime = performance.now();
+        motionId = requestAnimationFrame(onMotionFrame);
+    }
+
+    function stopMotion() {
+        if (motionId) cancelAnimationFrame(motionId);
+        motionId = null;
+        glideVelocity = null;
+    }
+
+    function onMotionFrame(now) {
+        const dt = Math.min(64, Math.max(0, now - lastFrameTime));
+        lastFrameTime = now;
+        const { glide, softness } = currentPhysics();
+
+        if (glideVelocity && glide > 0) {
+            const step = stepGlide(glideVelocity, dt, glide);
+            target.x += step.dx;
+            target.y += step.dy;
+            glideVelocity = step.velocity;
+        } else {
+            glideVelocity = null;
+        }
+
+        const ratio = followRatio(dt, softness);
+        state.panX += (target.x - state.panX) * ratio;
+        state.panY += (target.y - state.panY) * ratio;
+        const arrived = Math.hypot(target.x - state.panX, target.y - state.panY) < 0.3;
+        if (arrived) {
+            state.panX = target.x;
+            state.panY = target.y;
+        }
+        motionId = arrived && !glideVelocity ? null : requestAnimationFrame(onMotionFrame);
+        applyTransform();
+    }
+
+    /** A touch on a moving canvas stops it and holds it. It does not reach the cards. */
+    function onPointerDownCapture(e) {
+        caughtGlide = false;
+        if (!motionId || state.isPanning) return;
+        stopMotion();
+        if (isDesktop() || !e.isPrimary || activePointers.size > 0) return;
+        e.stopPropagation();
+        caughtGlide = true;
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        startPan(e);
+    }
+
+    /** The browser sends mousedown (which moves the focus) and click after a tap */
+    function blockTapAfterCatch(e) {
+        if (!caughtGlide) return;
+        e.preventDefault();
+        e.stopPropagation();
     }
 
     function onPointerDown(e) {
@@ -171,9 +263,8 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
 
         const dx = e.clientX - state.panStartX;
         const dy = e.clientY - state.panStartY;
-        state.panX = state.panStartPanX + dx;
-        state.panY = state.panStartPanY + dy;
-        applyTransform();
+        fingerSpeed.add(e.timeStamp, e.clientX, e.clientY);
+        panTo(state.panStartPanX + dx, state.panStartPanY + dy);
     }
 
     function onPointerUp(e) {
@@ -190,6 +281,17 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
             state.panPointerId = null;
             try { viewportEl.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
             viewportEl.classList.remove('is-panning');
+
+            if (e.type === 'pointerup') {
+                glideVelocity = launchVelocity(fingerSpeed.velocity(e.timeStamp), currentPhysics());
+                if (glideVelocity) {
+                    if (!motionId) {
+                        target.x = state.panX;
+                        target.y = state.panY;
+                    }
+                    startMotion();
+                }
+            }
         }
     }
 
@@ -199,6 +301,7 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
 
     function cancelPan() {
         pendingPan = null;
+        stopMotion();
         if (state.isPanning && state.panPointerId != null) {
             try { viewportEl.releasePointerCapture(state.panPointerId); } catch (_) { /* ignore */ }
         }
@@ -325,6 +428,7 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
         }
 
         e.preventDefault();
+        stopMotion();
 
         if (decision.action === 'pan') {
             if (decision.dx === 0 && decision.dy === 0) return;
@@ -358,6 +462,7 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
 
     function onSafariGestureStart(e) {
         e.preventDefault();
+        stopMotion();
         options.onGestureStart?.();
         safariGestureStartZoom = state.zoom;
     }
@@ -386,8 +491,14 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
 
     // ── Animated transitions ────────────────────────────────────
 
-    function animateTo(targetPanX, targetPanY, targetZoom, durationMs = ZOOM_ANIMATION_MS) {
+    function stopAnimation() {
         if (animationId) cancelAnimationFrame(animationId);
+        animationId = null;
+    }
+
+    function animateTo(targetPanX, targetPanY, targetZoom, durationMs = ZOOM_ANIMATION_MS) {
+        stopMotion();
+        stopAnimation();
 
         const startPanX = state.panX;
         const startPanY = state.panY;
@@ -465,6 +576,9 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
 
     // ── Lifecycle ───────────────────────────────────────────────
 
+    viewportEl.addEventListener('pointerdown', onPointerDownCapture, { capture: true });
+    viewportEl.addEventListener('mousedown', blockTapAfterCatch, { capture: true });
+    viewportEl.addEventListener('click', blockTapAfterCatch, { capture: true });
     viewportEl.addEventListener('pointerdown', onPointerDown);
     viewportEl.addEventListener('pointermove', onPointerMove);
     viewportEl.addEventListener('pointerup', onPointerUp);
@@ -478,6 +592,9 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
     applyTransform();
 
     function destroy() {
+        viewportEl.removeEventListener('pointerdown', onPointerDownCapture, { capture: true });
+        viewportEl.removeEventListener('mousedown', blockTapAfterCatch, { capture: true });
+        viewportEl.removeEventListener('click', blockTapAfterCatch, { capture: true });
         viewportEl.removeEventListener('pointerdown', onPointerDown);
         viewportEl.removeEventListener('pointermove', onPointerMove);
         viewportEl.removeEventListener('pointerup', onPointerUp);
@@ -488,7 +605,8 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
         viewportEl.removeEventListener('gestureend', onSafariGestureEnd);
         document.removeEventListener('keydown', onKeyDown);
         document.removeEventListener('keyup', onKeyUp);
-        if (animationId) cancelAnimationFrame(animationId);
+        stopMotion();
+        stopAnimation();
     }
 
     return {
@@ -496,7 +614,10 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
         isDesktop,
         pansFrom,
         isSpaceHeld: () => spaceHeld,
+        getPhysics: () => ({ ...physics }),
+        setPhysics: (values) => { physics = { ...physics, ...values }; },
         setState: ({ panX, panY, zoom }) => {
+            stopMotion();
             state.panX = panX ?? state.panX;
             state.panY = panY ?? state.panY;
             state.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom ?? state.zoom));

@@ -101,6 +101,8 @@ Format: `- YYYY-MM-DD — type(scope): what changed — reference`
 - 2026-12-29 — feat(canvas): on touch, a drag that starts on a card, note or header pans the canvas; a tap focuses it, and a focused card keeps the drag — audit ref: none (Will's request)
 - 2026-12-29 — fix(canvas): a card keeps its focus ring after a tap, and on touch its × and resize corner no longer stay visible after a pan; a tap cannot press a hidden × — audit ref: none (found in the iPhone simulator)
 - 2026-12-29 — deploy(prod): Hosting with the search icon and Canvas touch changes above; no rules or functions changes
+- 2026-12-29 — feat(canvas): the canvas trails the finger a little (50 ms), glides after a pan (150 ms) and stops under a touch; a panel with sliders tunes the feel in dev and `VITE_PAN_PHYSICS=1` builds — audit ref: none (Will's request)
+- 2026-12-29 — deploy(prod): Hosting with the Canvas pan changes above; no rules or functions changes
 
 ## 2026-12 audit: status of each item
 

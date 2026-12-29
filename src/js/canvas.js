@@ -279,6 +279,10 @@ onDomReady(async () => {
     initComments();
     initThreadPanel();
     overlayDragCtrl = createOverlayDragController(addOverlay, viewportEl);
+    // A design tool to tune the pan. A normal production build does not contain it.
+    if (import.meta.env.DEV || import.meta.env.VITE_PAN_PHYSICS) {
+        import('./canvas-physics-panel.js').then(({ createPhysicsPanel }) => createPhysicsPanel(viewportEl.parentElement, engine));
+    }
 
     // 6. Auth check (UI is already showing cached data)
     const { user, demo } = await initAppShell({ page: 'canvas' });

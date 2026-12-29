@@ -1,0 +1,106 @@
+/* Pan physics panel: a design tool, only in dev and test builds */
+.pan-physics {
+    position: absolute;
+    left: 12px;
+    bottom: 24px;
+    z-index: 60;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+@media (max-width: 1023px) {
+    .pan-physics {
+        bottom: calc(50px + var(--bottom-nav-height) + 20px); /* Same line as the add buttons */
+    }
+}
+
+.pan-physics button {
+    border: 1px solid var(--md-sys-color-outline-variant);
+    background: var(--md-sys-color-surface-container-highest);
+    color: var(--md-sys-color-on-surface);
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+.pan-physics .pan-physics__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: var(--md-sys-shape-corner-large);
+    box-shadow: var(--md-sys-elevation-3);
+}
+
+.pan-physics [aria-pressed="true"],
+.pan-physics [aria-expanded="true"] {
+    background: var(--md-sys-color-primary);
+    color: var(--md-sys-color-on-primary);
+}
+
+.pan-physics__panel {
+    width: min(264px, calc(100vw - 100px)); /* Leaves the add buttons free */
+    padding: 12px;
+    border: 1px solid var(--md-sys-color-outline);
+    border-radius: var(--md-sys-shape-corner-large);
+    background: var(--md-sys-color-surface-container-high);
+    box-shadow: var(--md-sys-elevation-3);
+}
+
+.pan-physics__presets {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+}
+
+.pan-physics__presets button,
+.pan-physics .pan-physics__copy {
+    min-height: 36px;
+    padding: 0 4px;
+    border-radius: var(--md-sys-shape-corner-medium);
+}
+
+.pan-physics__row {
+    display: grid;
+    grid-template-columns: 68px 1fr 60px;
+    align-items: center;
+    gap: 0 6px;
+    margin: 6px 0 0;
+    font-size: 0.75rem;
+    color: var(--md-sys-color-on-surface);
+}
+
+.pan-physics__label {
+    font-weight: 600;
+}
+
+.pan-physics__row output {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--md-sys-color-primary);
+}
+
+.pan-physics__row input {
+    width: 100%;
+    min-width: 0;
+    height: 32px;
+    margin: 0;
+    padding: 0;
+    accent-color: var(--md-sys-color-primary);
+}
+
+.pan-physics__hint {
+    grid-column: 1 / -1;
+    margin-top: -4px;
+    font-size: 0.6875rem;
+    color: var(--md-sys-color-on-surface-variant);
+}
+
+.pan-physics .pan-physics__copy {
+    width: 100%;
+    margin-top: 10px;
+}
