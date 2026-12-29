@@ -39,6 +39,14 @@ function isDesktop() {
     return window.innerWidth >= DESKTOP_BREAKPOINT;
 }
 
+function ensureStyles() {
+    if (document.getElementById('thread-notes-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'thread-notes-styles';
+    style.textContent = getCommentsStyles();
+    document.head.appendChild(style);
+}
+
 /**
  * Initialize the thread notes module
  */
@@ -46,13 +54,7 @@ export function initComments() {
     if (isInitialized) return;
     isInitialized = true;
 
-    // Add global styles if not already present
-    if (!document.getElementById('thread-notes-styles')) {
-        const style = document.createElement('style');
-        style.id = 'thread-notes-styles';
-        style.textContent = getCommentsStyles();
-        document.head.appendChild(style);
-    }
+    ensureStyles();
 
     // Setup detail pane references
     detailPaneState.detailPane = document.getElementById('detailPane');
@@ -102,6 +104,9 @@ export function attachThread(ideaEl, ideaId) {
     // Check if already attached
     if (ideaEl.dataset.threadAttached === 'true') return;
     ideaEl.dataset.threadAttached = 'true';
+
+    // Capture shows saved ideas before initComments. Without the styles, each box is open.
+    ensureStyles();
 
     // Create the thread container (hidden by default)
     const threadContainer = document.createElement('div');
@@ -593,6 +598,12 @@ function getCommentsStyles() {
             opacity: 0;
             transition: max-height 0.3s ease, opacity 0.3s ease, margin 0.3s ease, padding 0.3s ease;
             padding: 0;
+        }
+
+        /* A closed thread takes no space: no line, and no 12px gap of .idea-bubble */
+        .idea-bubble > .thread-notes:not(.is-open) {
+            margin-top: -12px;
+            border-top-width: 0;
         }
 
         .thread-notes.is-open {

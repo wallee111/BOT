@@ -3,13 +3,18 @@
  * Provides swipe-to-reveal functionality for idea bubbles on the main feed
  * - Swipe Left: Reveal Edit + Delete buttons
  * - Swipe Right: Archive the idea
+ * - While Edit + Delete show, any touch on the idea only closes them
  */
 
 import { hapticImpact, hapticSelection } from '../lib/haptics.js';
 
 // Swipe configuration
 const SWIPE_THRESHOLD = 60;
-const REVEAL_DISTANCE = 120;
+/** How far a left swipe moves the idea. Keep it equal to the width of `.swipe-actions` in style.v1.css. */
+export const SWIPE_REVEAL_DISTANCE = 60;
+/** How far a left swipe must go to stay open. */
+export const SWIPE_OPEN_THRESHOLD = 40;
+const ARCHIVE_DISTANCE = 72;
 const SWIPE_VELOCITY_THRESHOLD = 0.3;
 
 // Swipe state per container
@@ -17,6 +22,47 @@ const containerStates = new WeakMap();
 
 // Ignore these elements for swipe (clickable items)
 const SWIPE_IGNORE_SELECTOR = 'button, a, input, textarea, select, label, .category-chip, .priority-dot, .idea-thread, .idea-pin, .idea-promote, .swipe-btn, .inline-edit, .inline-edit__input, .inline-edit__save, .inline-edit__cancel';
+
+// Touches that closed an open idea. They must not also start a swipe.
+const closingTouches = new WeakSet();
+
+/** True if this pointerdown closed an open idea. */
+export const isClosingTouch = (event) => closingTouches.has(event);
+
+/**
+ * While an idea shows Edit and Delete, a touch on it only closes it: no archive, no other button.
+ * Capture and Canvas get this from initSwipeGestures. Review has its own swipe code and calls it directly.
+ * @param {HTMLElement} container - The element that holds the ideas
+ * @param {string} openSelector - Matches an open idea row
+ * @param {Function} close - Called with the row to close
+ * @returns {Function} Removes the listeners
+ */
+export function closeOpenItemOnTouch(container, openSelector, close) {
+    let swallowClick = false;
+
+    const onPointerDown = (e) => {
+        const row = e.target.closest(openSelector);
+        swallowClick = Boolean(row) && !e.target.closest('.swipe-btn');
+        if (!swallowClick) return;
+        closingTouches.add(e);
+        close(row);
+    };
+    // The same touch also makes a click, which could press Hide, Pin or a category.
+    // A click from the keyboard has detail 0 and always passes.
+    const onClick = (e) => {
+        if (!swallowClick || e.detail === 0) return;
+        swallowClick = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    };
+
+    container.addEventListener('pointerdown', onPointerDown, true);
+    container.addEventListener('click', onClick, true);
+    return () => {
+        container.removeEventListener('pointerdown', onPointerDown, true);
+        container.removeEventListener('click', onClick, true);
+    };
+}
 
 /**
  * Initialize swipe gestures on a container
@@ -28,6 +74,9 @@ const SWIPE_IGNORE_SELECTOR = 'button, a, input, textarea, select, label, .categ
  */
 export function initSwipeGestures(container, handlers = {}) {
     if (!container) return;
+
+    // Capture calls this after each render. Without this, one tap on Delete runs many times.
+    cleanupSwipeGestures(container);
 
     // Initialize state for this container
     const state = {
@@ -51,6 +100,7 @@ export function initSwipeGestures(container, handlers = {}) {
     const onPointerUp = (e) => handlePointerUp(e, container);
     const onClickActions = (e) => handleActionClick(e, container);
 
+    const stopClosing = closeOpenItemOnTouch(container, '.idea-row--open', (row) => closeSwipeItem(container, row));
     container.addEventListener('pointerdown', onPointerDown);
     container.addEventListener('pointermove', onPointerMove);
     container.addEventListener('pointerup', onPointerUp);
@@ -59,6 +109,7 @@ export function initSwipeGestures(container, handlers = {}) {
 
     // Store cleanup references
     container._swipeCleanup = () => {
+        stopClosing();
         container.removeEventListener('pointerdown', onPointerDown);
         container.removeEventListener('pointermove', onPointerMove);
         container.removeEventListener('pointerup', onPointerUp);
@@ -73,6 +124,8 @@ function handlePointerDown(e, container) {
 
     // Only handle primary pointer
     if (!e.isPrimary) return;
+
+    if (isClosingTouch(e)) return;
 
     // Inside a canvas card, only allow swipe if the card is focused
     const canvasCard = container.closest('.canvas-card');
@@ -143,10 +196,10 @@ function handlePointerMove(e, container) {
         let translateX = deltaX;
         if (deltaX < 0) {
             // Left swipe - reveal buttons
-            translateX = Math.max(-REVEAL_DISTANCE, deltaX);
+            translateX = Math.max(-SWIPE_REVEAL_DISTANCE, deltaX);
         } else {
             // Right swipe - archive
-            translateX = Math.min(REVEAL_DISTANCE * 0.6, deltaX);
+            translateX = Math.min(ARCHIVE_DISTANCE, deltaX);
         }
 
         // Apply transform
@@ -180,7 +233,7 @@ function handlePointerUp(e, container) {
     // Determine action based on swipe distance and velocity
     // More lenient thresholds for easier activation
     const isQuickSwipe = velocity > 0.3 && Math.abs(deltaX) > 20;
-    const isFullSwipe = Math.abs(deltaX) > 40; // Reduced from original high threshold
+    const isFullSwipe = Math.abs(deltaX) > SWIPE_OPEN_THRESHOLD;
 
     if (state.hasMoved && (isQuickSwipe || isFullSwipe)) {
         if (deltaX < 0) {
@@ -221,7 +274,7 @@ function openSwipeItem(container, item) {
     const content = item?.querySelector('.idea-bubble');
     if (content) {
         content.style.transition = 'transform 0.2s ease';
-        content.style.transform = `translateX(-${REVEAL_DISTANCE}px)`;
+        content.style.transform = `translateX(-${SWIPE_REVEAL_DISTANCE}px)`;
     }
 
     item?.classList.add('idea-row--open');

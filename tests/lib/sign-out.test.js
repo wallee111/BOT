@@ -73,8 +73,10 @@ describe('sign-out cleanup', () => {
   it('clearLocalUserData removes the Review category filter (M6)', () => {
     const ls = new FakeLocalStorage();
     ls.setItem('review_category_filter_v1', '["Work"]');
+    ls.setItem('capture_feed_category_v1', 'Work');
     clearLocalUserData(ls);
     expect(ls.getItem('review_category_filter_v1')).toBeNull();
+    expect(ls.getItem('capture_feed_category_v1')).toBeNull();
   });
 
   it('signOutAndClear tells other tabs with the sign-out signal key', async () => {

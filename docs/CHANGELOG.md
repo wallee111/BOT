@@ -84,6 +84,15 @@ Format: `- YYYY-MM-DD — type(scope): what changed — reference`
 - 2026-12-29 — perf(start): show the ideas from the last visit before the sign-in check; do not load the Google popup frame on each page; open pages from the service worker cache — audit ref: none (Will's report)
 - 2026-12-29 — feat(capture): cut long pinned ideas to 3 rows with a Read more button — audit ref: none (Will's request)
 - 2026-12-29 — deploy(prod): Hosting with the fast start and Read more changes above; no rules or functions changes
+- 2026-12-29 — deploy(prod): Hosting with the Canvas header zoom, together with the fast start and Read more changes; no rules or functions changes
+- 2026-12-29 — feat(ideas): a left swipe on an idea moves it 60px, not 120px (140px on Review), with Edit above Delete and 24px icons — audit ref: none (Will's request)
+- 2026-12-29 — fix(ideas): while Edit and Delete show, a touch or a right swipe on the idea only closes them; it does not archive — audit ref: none (Will's request)
+- 2026-12-29 — fix(capture): one tap on Edit or Delete runs once, also after the list renders again — audit ref: none (found in the swipe work)
+- 2026-12-29 — feat(capture): the Category tab keeps the last picked category after a page change or a restart; sign-out clears it — audit ref: none (Will's request)
+- 2026-12-29 — feat(capture): the first tap on the Category tab shows the last picked category; the second tap opens the list — audit ref: none (Will's request)
+- 2026-12-29 — fix(ideas): a closed comments box takes no space, so the cards on Capture and Review are 13px shorter — audit ref: none (Will's request)
+- 2026-12-29 — fix(capture): the comments boxes stay hidden while saved ideas show before the sign-in check — audit ref: none (found in the card spacing work)
+- 2026-12-29 — fix(review): the swipe actions work on a touch screen; the browser cancelled each swipe — audit ref: none (found in the swipe check)
 
 ## 2026-12 audit: status of each item
 
