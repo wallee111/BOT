@@ -13,6 +13,7 @@ export const USER_DATA_KEYS = [
   'category_usage_v1',
   'ideas_mutation_queue_v1', // legacy write queue
   'review_category_filter_v1',
+  'capture_feed_category_v1',
 ];
 
 // signOutAndClear writes Date.now() here. Other tabs get a 'storage' event

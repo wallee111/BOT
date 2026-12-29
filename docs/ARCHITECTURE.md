@@ -140,6 +140,7 @@ This applies to `ideas`, `notes`, `noteFolders` and `todos`. The `categories`, `
 | `comments_v1_cache` | Comments | Yes |
 | `category_settings_v1`, `category_settings_v1_ts`, `category_usage_v1` | Category colors, their age, and use count | Yes |
 | `review_category_filter_v1` | Review filter | Yes |
+| `capture_feed_category_v1` | Last category picked on the Capture Category tab | Yes |
 | `ideas_v1_cache`, `ideas_mutation_queue_v1` | Old keys. The app no longer writes them. | Yes |
 | `bot_theme_v1` | Light or dark theme | No |
 | `review_sort_preference_v1`, `category_sort_preference_v1` | Sort order on Review and Categories | No |

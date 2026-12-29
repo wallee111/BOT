@@ -935,6 +935,8 @@ body {
 .swipe-item {
     /* MD3 Swipeable Item Container */
     position: relative;
+    /* Without this, a touch browser cancels the horizontal swipe */
+    touch-action: pan-y;
     overflow: hidden;
     border-radius: var(--md-sys-shape-corner-medium);
 }
@@ -2420,56 +2422,59 @@ button:active {
     /* Match idea-bubble radius for clean corners during swipe */
 }
 
-/* Swipe action buttons container (shown on left swipe) */
-.idea-row .swipe-actions {
-    position: absolute;
+/* Edit and Delete, one above the other. Shown on a left swipe (Capture, Canvas, Review).
+   Keep the width equal to SWIPE_REVEAL_DISTANCE in src/js/idea-bubble.js. */
+.idea-row > .swipe-actions,
+.swipe-item > .swipe-actions {
     right: 0;
-    top: 0;
-    bottom: 0;
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0 0.5rem;
-    background: var(--md-sys-color-surface-container);
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    gap: 0.5rem;
+    width: 60px;
+    padding: 0.5rem;
+    box-sizing: border-box;
     z-index: 0;
     border-radius: var(--md-sys-shape-corner-medium);
 }
 
-.idea-row .swipe-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
+.idea-row > .swipe-actions > .swipe-btn,
+.swipe-item > .swipe-actions > .swipe-btn {
+    /* 44px, but less on a short row so that both buttons fit */
+    flex: 0 1 44px;
+    min-height: 0;
+    width: 100%;
+    height: auto;
+    /* The global button padding makes the icon very small */
+    padding: 0;
     border-radius: var(--md-sys-shape-corner-small);
-    border: none;
     background: rgba(var(--md-sys-color-on-surface-rgb), var(--md-sys-state-hover-opacity));
-    color: var(--md-sys-color-on-surface);
-    cursor: pointer;
-    transition: background var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-standard),
-        transform var(--md-sys-motion-duration-short3) var(--md-sys-motion-easing-standard);
 }
 
-.idea-row .swipe-btn:hover {
+.idea-row > .swipe-actions svg,
+.swipe-item > .swipe-actions svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+
+.idea-row > .swipe-actions > .swipe-btn:hover,
+.swipe-item > .swipe-actions > .swipe-btn:hover {
     background: rgba(var(--md-sys-color-on-surface-rgb), var(--md-sys-state-focus-opacity));
-    transform: scale(1.05);
 }
 
-.idea-row .swipe-btn--edit {
+.idea-row > .swipe-actions > .swipe-btn--edit,
+.swipe-item > .swipe-actions > .swipe-btn--edit {
     color: var(--md-sys-color-secondary);
 }
 
-.idea-row .swipe-btn--delete {
+.idea-row > .swipe-actions > .swipe-btn--delete,
+.swipe-item > .swipe-actions > .swipe-btn--delete {
     color: var(--md-sys-color-error);
 }
 
-/* When swiped open */
-.idea-row--open .idea-bubble {
-    transform: translateX(-120px);
-}
-
 /* Make swipe actions visible and clickable when row is open */
-.idea-row--open .swipe-actions {
+.idea-row--open > .swipe-actions {
     z-index: 2;
     pointer-events: auto;
     opacity: 1;

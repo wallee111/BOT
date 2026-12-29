@@ -811,20 +811,6 @@
     text-align: center;
 }
 
-/* Swipe actions inside canvas cards */
-.canvas-card .swipe-actions {
-    right: 0;
-}
-
-.canvas-card .idea-row--open .idea-bubble {
-    transform: translateX(-120px);
-}
-
-.canvas-card .idea-row--open .swipe-actions {
-    z-index: 2;
-    pointer-events: auto;
-}
-
 /* Inline editor compact for canvas */
 .canvas-card .inline-edit__input {
     font-size: 0.8125rem;

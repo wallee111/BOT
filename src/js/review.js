@@ -6,6 +6,7 @@ import { renderIdeaBubble, openInlineEditor, PRIORITY_BADGES, PRIORITY_CYCLE } f
 const storage = getActiveStorage();
 const { ideas, categories } = storage;
 import { normalizeCategories, extractTags } from '../lib/utils.js';
+import { SWIPE_REVEAL_DISTANCE, SWIPE_OPEN_THRESHOLD, closeOpenItemOnTouch, isClosingTouch } from './idea-bubble.js';
 import { initComments, attachThread, toggleThread, cleanupComments, closeDetailPane, openInDetailPane } from './comments.js';
 import { createCategoryDropdownController } from './category-dropdown.js';
 import { showToast } from '../lib/toast.js';
@@ -61,8 +62,7 @@ const swipeState = {
     isDragging: false,
     openItem: null
 };
-const SWIPE_THRESHOLD = 80;
-const MAX_ACTION_WIDTH = 140;
+const ARCHIVE_THRESHOLD = 80;
 const MAX_RIGHT_DRAG = 60;
 
 function getIdeaCategories(idea) {
@@ -470,7 +470,7 @@ function openSwipeItem(item) {
     const content = item?.querySelector('.swipe-item__content');
     if (!content) return;
     content.style.transition = 'transform 0.2s ease';
-    content.style.transform = 'translateX(-140px)';
+    content.style.transform = `translateX(-${SWIPE_REVEAL_DISTANCE}px)`;
     item.classList.add('swipe-item--open');
     swipeState.openItem = item;
 }
@@ -676,6 +676,7 @@ list.addEventListener('click', async e => {
 });
 
 function handleSwipeStart(event) {
+    if (isClosingTouch(event)) return;
     if (event.pointerType === 'mouse' && event.button !== 0) {
         return;
     }
@@ -720,7 +721,7 @@ function handleSwipeMove(event) {
     }
     const delta = swipeState.currentX - swipeState.startX;
     if (delta < 0) {
-        const translate = Math.max(delta, -MAX_ACTION_WIDTH);
+        const translate = Math.max(delta, -SWIPE_REVEAL_DISTANCE);
         swipeState.contentEl.style.transform = `translateX(${translate}px)`;
     } else {
         const translate = Math.min(delta, MAX_RIGHT_DRAG);
@@ -742,9 +743,9 @@ function handleSwipeEnd(event) {
     const delta = swipeState.currentX - swipeState.startX;
     const absDelta = Math.abs(delta);
     const item = swipeState.activeItem;
-    if (delta <= -SWIPE_THRESHOLD && item) {
+    if (delta <= -SWIPE_OPEN_THRESHOLD && item) {
         openSwipeItem(item);
-    } else if (delta >= SWIPE_THRESHOLD && item) {
+    } else if (delta >= ARCHIVE_THRESHOLD && item) {
         archiveIdeaFromSwipe(item);
     } else if (item) {
         if (absDelta < 10 && swipeState.openItem === item) {
@@ -756,6 +757,7 @@ function handleSwipeEnd(event) {
     resetSwipeState();
 }
 
+closeOpenItemOnTouch(list, '.swipe-item--open', closeSwipeItem);
 list.addEventListener('pointerdown', handleSwipeStart);
 list.addEventListener('pointermove', handleSwipeMove);
 list.addEventListener('pointerup', handleSwipeEnd);
@@ -949,12 +951,12 @@ function createIdeaListItem(idea) {
     const actions = document.createElement('div');
     actions.className = 'swipe-actions swipe-actions--left';
     actions.innerHTML = `
-        <button type="button" class="swipe-btn" data-edit-idea="${idea.id}" aria-label="Edit idea">
+        <button type="button" class="swipe-btn swipe-btn--edit" data-edit-idea="${idea.id}" aria-label="Edit idea">
             <span aria-hidden="true" style="pointer-events: none">
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
             </span>
         </button>
-        <button type="button" class="swipe-btn" data-del="${idea.id}" aria-label="Delete idea">
+        <button type="button" class="swipe-btn swipe-btn--delete" data-del="${idea.id}" aria-label="Delete idea">
             <span aria-hidden="true" style="pointer-events: none">
                 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
             </span>

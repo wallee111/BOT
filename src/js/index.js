@@ -16,6 +16,7 @@ import { attachPromoteAction } from '../lib/idea-promotion.js';
 import { hapticImpact, hapticSelection } from '../lib/haptics.js';
 import { watchKeyboardInset } from '../lib/keyboard-inset.js';
 import { createFeedTabs } from '../lib/feed-tabs.js';
+import { isDemo, DEMO_STATE_PREFIX } from '../lib/demo/demo-mode.js';
 import { countIdeasByCategory, filterIdeasByCategory, UNCATEGORIZED } from '../lib/category-stats.js';
 
 // --- Constants ---
@@ -96,6 +97,7 @@ async function initialize() {
         state.allIdeas = [];
         state.categoryPalette = {};
         state.availableCategories = [];
+        setFeedCategory('');
         clearFeeds();
     }
 
@@ -467,8 +469,44 @@ document.addEventListener('click', (e) => {
 
 // --- Feed Tabs ---
 
+// The Category tab keeps the last picked category for the next visit. A demo
+// visitor's choice stays with the demo, away from the choice of a real user.
+const FEED_CATEGORY_KEY = 'capture_feed_category_v1';
+const feedCategoryStore = () => (isDemo()
+    ? { area: sessionStorage, key: DEMO_STATE_PREFIX + FEED_CATEGORY_KEY }
+    : { area: localStorage, key: FEED_CATEGORY_KEY });
+
+function readFeedCategory() {
+    try {
+        const { area, key } = feedCategoryStore();
+        return area.getItem(key) || '';
+    } catch {
+        return '';
+    }
+}
+
+function setFeedCategory(value) {
+    state.feedCategory = value;
+    if (categoryTabLabel) {
+        categoryTabLabel.textContent = (value === UNCATEGORIZED ? 'Uncategorized' : value) || 'Category';
+    }
+    try {
+        const { area, key } = feedCategoryStore();
+        if (value) area.setItem(key, value);
+        else area.removeItem(key);
+    } catch {
+        // storage full or blocked: the choice lasts until the page closes
+    }
+}
+
 function initFeedTabs() {
     if (!feedTabList) return;
+    setFeedCategory(readFeedCategory());
+
+    // Capture phase: this runs before the tab changes the feed
+    let feedBeforeClick = state.activeFeed;
+    feedTabList.addEventListener('click', () => { feedBeforeClick = state.activeFeed; }, true);
+
     createFeedTabs(feedTabList, {
         onChange: (feed) => {
             state.activeFeed = feed;
@@ -477,10 +515,12 @@ function initFeedTabs() {
         },
     });
 
-    // A click on Category always offers the choice of category. This listener is
-    // on the tab list, after the one above, so the feed has changed already.
+    // The first click on Category shows the ideas of the last picked category. The
+    // next click offers the choice, and so does the first when none is picked yet.
+    // This listener comes after the tabs' own, so the feed has changed already.
     feedTabList.addEventListener('click', (e) => {
         if (!categoryTab?.contains(e.target)) return;
+        if (feedBeforeClick !== 'category' && state.feedCategory) return;
         if (feedCategoryMenu.classList.contains('is-open')) closeFeedCategoryMenu();
         else openFeedCategoryMenu({ focus: e.detail === 0 }); // detail 0: keyboard
     });
@@ -531,8 +571,7 @@ function openFeedCategoryMenu({ focus = false } = {}) {
         total.textContent = count;
         item.append(name, total);
         item.addEventListener('click', () => {
-            state.feedCategory = value;
-            categoryTabLabel.textContent = label;
+            setFeedCategory(value);
             closeFeedCategoryMenu();
             renderDashboard(state.allIdeas);
             categoryFeed.closest('.feed-scroll').scrollTop = 0;
