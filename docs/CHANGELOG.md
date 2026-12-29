@@ -93,6 +93,8 @@ Format: `- YYYY-MM-DD — type(scope): what changed — reference`
 - 2026-12-29 — fix(ideas): a closed comments box takes no space, so the cards on Capture and Review are 13px shorter — audit ref: none (Will's request)
 - 2026-12-29 — fix(capture): the comments boxes stay hidden while saved ideas show before the sign-in check — audit ref: none (found in the card spacing work)
 - 2026-12-29 — fix(review): the swipe actions work on a touch screen; the browser cancelled each swipe — audit ref: none (found in the swipe check)
+- 2026-12-29 — deploy(prod): Hosting with the swipe, Category tab and card changes above; no rules or functions changes
+- 2026-12-29 — fix(comments): the icon in the send button is 20px; the global button padding made it 4px wide — audit ref: none (found in the card spacing work)
 
 ## 2026-12 audit: status of each item
 
