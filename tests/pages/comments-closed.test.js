@@ -37,4 +37,10 @@ describe('the comments box of an idea', () => {
     closeThread('a');
     expect(style().borderTopWidth).toBe('0px');
   });
+
+  it('has a send button with room for its icon', () => {
+    const button = box.querySelector('.thread-send-btn');
+    expect(getComputedStyle(button).padding).toMatch(/^0(px)?$/);
+    expect(button.querySelector('svg').getAttribute('width')).toBe('20');
+  });
 });
