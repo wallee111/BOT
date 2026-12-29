@@ -3,6 +3,7 @@ import { sanitizeNoteHtml } from '../lib/sanitize.js';
 import { buildNoteUrl } from '../lib/deep-links.js';
 import { showToast } from '../lib/toast.js';
 import { hapticImpact, hapticSelection } from '../lib/haptics.js';
+import { TOUCH_PAN_THRESHOLD } from './canvas-engine.js';
 
 const DEFAULT_WIDTH = 340;
 const MIN_WIDTH = 240;
@@ -37,7 +38,7 @@ export function createNoteCardManager(surfaceEl, engine, options = {}) {
   let selectionManager = null;
   let focusedCard = null;
   const LONG_PRESS_MS = 450;
-  const LONG_PRESS_MOVE_TOLERANCE = 10;
+  const LONG_PRESS_MOVE_TOLERANCE = TOUCH_PAN_THRESHOLD; // a pan ends the long press
 
   function focusCard(cardEl) {
     if (focusedCard === cardEl) return;
@@ -149,11 +150,14 @@ export function createNoteCardManager(surfaceEl, engine, options = {}) {
 
     const ensureFocused = (event) => {
       if (focusedCard === el) return;
+      // On touch, wait for the tap (click): a drag pans the canvas
+      if (event?.type === 'pointerdown' && engine.pansFrom?.(el)) return;
       if (event?.target?.closest?.('.canvas-note-card__remove')) return;
       focusCard(el);
     };
     el.addEventListener('pointerdown', ensureFocused, { capture: true });
     el.addEventListener('focusin', ensureFocused);
+    el.addEventListener('click', ensureFocused);
 
     el.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.target?.closest?.('button, a')) {
@@ -241,6 +245,7 @@ export function createNoteCardManager(surfaceEl, engine, options = {}) {
     headerEl.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.canvas-note-card__remove, .canvas-note-card__open')) return;
       if (e.isPrimary === false) return;
+      if (engine.pansFrom?.(cardEl)) return; // the canvas pans
       e.stopPropagation();
 
       if (selectionManager && selectionManager.startGroupDrag(e, cardEl)) {

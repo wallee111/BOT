@@ -10,6 +10,7 @@
 import { escapeHtml } from '../lib/utils.js';
 import { showToast } from '../lib/toast.js';
 import { hapticImpact, hapticSelection } from '../lib/haptics.js';
+import { TOUCH_PAN_THRESHOLD } from './canvas-engine.js';
 
 const NAVIGATE_ZOOM = 1;
 const NAVIGATE_PAD = 24;
@@ -19,7 +20,7 @@ export function createHeaderManager(surfaceEl, pillContainerEl, engine, options 
     const viewportEl = surfaceEl.parentElement;
     let selectionManager = null;
     const LONG_PRESS_MS = 450;
-    const LONG_PRESS_MOVE_TOLERANCE = 10;
+    const LONG_PRESS_MOVE_TOLERANCE = TOUCH_PAN_THRESHOLD; // a pan ends the long press
 
     /** Track which header is currently "selected" (focused, drag-ready) */
     let selectedHeader = null;
@@ -65,7 +66,13 @@ export function createHeaderManager(surfaceEl, pillContainerEl, engine, options 
         });
 
         // Delete
+        // The first tap selects the header and shows this button. That same tap must not press it.
+        let pressStartedHere = false;
+        el.addEventListener('pointerdown', (e) => {
+            pressStartedHere = Boolean(e.target.closest('.canvas-header__delete'));
+        }, { capture: true });
         deleteBtn.addEventListener('click', (e) => {
+            if (e.detail > 0 && !pressStartedHere) { e.stopPropagation(); return; } // detail 0: keyboard
             e.stopPropagation();
             el.remove();
             removePill(id);
@@ -167,7 +174,7 @@ export function createHeaderManager(surfaceEl, pillContainerEl, engine, options 
             if (e.target.closest('.canvas-header__delete')) return;
             if (!e.isPrimary) return;
 
-            e.stopPropagation(); // prevent canvas pan/marquee
+            if (!engine.pansFrom?.(headerEl)) e.stopPropagation(); // prevent canvas pan/marquee
 
             const ds = dragStates.get(headerEl);
             if (!ds) return;
@@ -204,6 +211,15 @@ export function createHeaderManager(surfaceEl, pillContainerEl, engine, options 
             }
             const ds = dragStates.get(headerEl);
             if (!ds || !ds.isPointerDown || e.pointerId !== ds.pointerId) return;
+
+            // Touch, not yet selected: a drag pans the canvas, so this is not a tap
+            if (!ds.isDragging && engine.pansFrom?.(headerEl)) {
+                if (Math.hypot(e.clientX - ds.startX, e.clientY - ds.startY) > TOUCH_PAN_THRESHOLD) {
+                    ds.isPointerDown = false;
+                    ds.pointerId = null;
+                }
+                return;
+            }
 
             // If not yet selected, check if user is dragging to select+drag in one motion
             if (!ds.isDragging && selectedHeader !== headerEl) {

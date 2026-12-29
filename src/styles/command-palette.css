@@ -48,12 +48,20 @@
     height: 40px;
     min-width: 40px;
     min-height: 40px;
+    padding: 0; /* The global button padding leaves 6px for the icon */
     border-radius: var(--md-sys-shape-corner-full);
     border: 1px solid var(--md-sys-color-outline-variant);
     background: var(--md-sys-color-surface-container);
     color: var(--md-sys-color-on-surface);
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease;
+}
+
+/* Same size as the zoom icons next to it on Canvas */
+.cmd-trigger-mobile svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
 }
 
 .cmd-trigger-mobile:hover,

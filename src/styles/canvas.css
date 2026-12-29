@@ -703,9 +703,21 @@
     flex-shrink: 0;
 }
 
-.canvas-card:hover .canvas-card__remove,
-.canvas-card:focus-within .canvas-card__remove {
-    opacity: 1;
+/* Only with a mouse: on touch, "hover" stays on the card after a pan */
+@media (hover: hover) {
+    .canvas-card:hover .canvas-card__remove,
+    .canvas-card:hover .canvas-card__resize-handle,
+    .canvas-header:hover .canvas-header__delete {
+        opacity: 1;
+    }
+}
+
+/* On touch these buttons show only on a focused card or header. Do not let a tap press a hidden one. */
+@media (hover: none) {
+    .canvas-card:not(.is-focused) .canvas-card__remove,
+    .canvas-header:not(.is-selected) .canvas-header__delete {
+        pointer-events: none;
+    }
 }
 
 .canvas-card__remove:hover {
@@ -892,7 +904,6 @@
     transition: opacity 0.15s;
 }
 
-.canvas-card:hover .canvas-card__resize-handle,
 .canvas-card.is-resizing .canvas-card__resize-handle {
     opacity: 1;
 }
@@ -989,7 +1000,7 @@
     transition: opacity 0.15s, color 0.15s, background 0.15s;
 }
 
-.canvas-header:hover .canvas-header__delete,
+.canvas-header.is-selected .canvas-header__delete,
 .canvas-header:focus-within .canvas-header__delete {
     opacity: 1;
 }
