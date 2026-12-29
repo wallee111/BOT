@@ -97,6 +97,7 @@ Format: `- YYYY-MM-DD — type(scope): what changed — reference`
 - 2026-12-29 — fix(comments): the icon in the send button is 20px; the global button padding made it 4px wide — audit ref: none (found in the card spacing work)
 - 2026-12-29 — style(ideas): idea action buttons are 32×28 (40×28 with a comment count) and Hide/Unhide is an icon, on Capture, Review and Canvas — audit ref: none (Figma notes n_7biag9zd3m, n_wjwlxh077z)
 - 2026-12-29 — deploy(prod): Hosting with the idea action buttons and the send icon fix above; no rules or functions changes
+- 2026-12-29 — fix(search): the magnifying glass in the search button on Canvas and Notes is 20px; the global button padding made it 6px wide — audit ref: none (Will's report)
 
 ## 2026-12 audit: status of each item
 
