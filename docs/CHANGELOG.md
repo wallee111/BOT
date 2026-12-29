@@ -82,6 +82,7 @@ Format: `- YYYY-MM-DD — type(scope): what changed — reference`
 - 2026-12-28 — deploy(prod): Hosting with the Canvas and text field fixes above; no rules or functions changes
 - 2026-12-29 — perf(start): show the ideas from the last visit before the sign-in check; do not load the Google popup frame on each page; open pages from the service worker cache — audit ref: none (Will's report)
 - 2026-12-29 — feat(capture): cut long pinned ideas to 3 rows with a Read more button — audit ref: none (Will's request)
+- 2026-12-29 — deploy(prod): Hosting with the fast start and Read more changes above; no rules or functions changes
 
 ## 2026-12 audit: status of each item
 
