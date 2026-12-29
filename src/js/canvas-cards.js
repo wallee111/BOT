@@ -20,6 +20,7 @@ import { showToast } from '../lib/toast.js';
 import { showConfirmDialog } from '../lib/confirm-dialog.js';
 import { attachPromoteAction } from '../lib/idea-promotion.js';
 import { hapticImpact, hapticSelection } from '../lib/haptics.js';
+import { TOUCH_PAN_THRESHOLD } from './canvas-engine.js';
 
 const DEFAULT_WIDTH = 320;
 const MIN_WIDTH = 240;
@@ -37,7 +38,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
     let latestIdeas = [];
     let latestPalette = {};
     const LONG_PRESS_MS = 450;
-    const LONG_PRESS_MOVE_TOLERANCE = 10;
+    const LONG_PRESS_MOVE_TOLERANCE = TOUCH_PAN_THRESHOLD; // a pan ends the long press
     const detachPromote = attachPromoteAction(surfaceEl, {
         findIdea: (id) => ideas.getCached().find((i) => i.id === id),
         storage,
@@ -119,9 +120,11 @@ export function createCardManager(surfaceEl, engine, options = {}) {
             <div class="canvas-card__resize-handle canvas-card__resize-handle--se" data-resize="se"></div>
         `;
 
-        // Show focus ring as soon as the user interacts (pointer or keyboard)
+        // Show focus ring as soon as the user interacts (pointer or keyboard).
+        // On touch, wait for the tap: the click listener below focuses the card.
         const ensureFocused = (event) => {
             if (isFocused(el)) return;
+            if (event.type === 'pointerdown' && engine.pansFrom?.(el)) return;
             if (event?.target?.closest('.canvas-card__remove')) return;
             focusCard(el);
         };
@@ -557,6 +560,7 @@ export function createCardManager(surfaceEl, engine, options = {}) {
         headerEl.addEventListener('pointerdown', (e) => {
             if (e.target.closest('.canvas-card__remove')) return;
             if (!e.isPrimary) return;
+            if (engine.pansFrom?.(cardEl)) return; // the canvas pans
 
             e.stopPropagation(); // prevent canvas pan/marquee
 

@@ -15,6 +15,10 @@ const ZOOM_STEP = 0.1;
 const GRID_SIZE = 40;
 const ZOOM_ANIMATION_MS = 300;
 
+/** Touch: a finger that moves more than this pans the canvas. Less is a tap or a long press. */
+export const TOUCH_PAN_THRESHOLD = 10;
+const ITEM_SELECTOR = '.canvas-card, .canvas-note-card, .canvas-header';
+
 // Gesture detection thresholds for mobile touch
 const PINCH_DETECTION_THRESHOLD = 10; // pixels change in distance to detect pinch (reduced for faster detection)
 const TWO_FINGER_PAN_THRESHOLD = 15; // pixels movement before confirming pan (increased to prevent accidental pan during pinch)
@@ -36,6 +40,7 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
     // Multi-touch pinch and two-finger pan tracking
     const activePointers = new Map();
     let pinchState = null; // { initialDist, initialZoom, initialPanX, initialPanY, mode: 'detecting'|'pinch'|'pan', startMid }
+    let pendingPan = null; // a touch on an item that can still be a tap: { pointerId, x, y }
     let twoFingerPanState = null; // { startMidX, startMidY, startPanX, startPanY }
 
     let animationId = null;
@@ -86,6 +91,28 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
 
     // ── Pan (pointer events) ────────────────────────────────────
 
+    /**
+     * Touch: a drag that starts on this card or header pans the canvas, and a tap focuses it.
+     * A focused or selected item keeps the drag for itself (scroll, swipe, move).
+     */
+    function pansFrom(itemEl) {
+        return !isDesktop() && !itemEl.matches('.is-focused, .is-selected');
+    }
+
+    function startPan(e) {
+        pendingPan = null;
+        state.isPanning = true;
+        options.onGestureStart?.();
+        state.panPointerId = e.pointerId;
+        state.panStartX = e.clientX;
+        state.panStartY = e.clientY;
+        state.panStartPanX = state.panX;
+        state.panStartPanY = state.panY;
+
+        viewportEl.setPointerCapture(e.pointerId);
+        viewportEl.classList.add('is-panning');
+    }
+
     function onPointerDown(e) {
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -101,9 +128,17 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
             return;
         }
 
-        // Only pan on empty space (not cards/headers)
-        if (e.target !== viewportEl && e.target !== surfaceEl) return;
         if (!e.isPrimary) return;
+
+        // On a card or header, wait: the finger can still make a tap
+        const item = e.target.closest(ITEM_SELECTOR);
+        if (item && pansFrom(item)) {
+            pendingPan = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+            return;
+        }
+
+        // Otherwise pan only on empty space
+        if (e.target !== viewportEl && e.target !== surfaceEl) return;
 
         // Desktop: primary click is reserved for marquee selection.
         // Pan only via middle-mouse (button 1) or Space+primary click.
@@ -113,16 +148,7 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
             if (!isMiddleMouse && !isSpaceDrag) return; // let selection manager handle primary click
         }
 
-        state.isPanning = true;
-        options.onGestureStart?.();
-        state.panPointerId = e.pointerId;
-        state.panStartX = e.clientX;
-        state.panStartY = e.clientY;
-        state.panStartPanX = state.panX;
-        state.panStartPanY = state.panY;
-
-        viewportEl.setPointerCapture(e.pointerId);
-        viewportEl.classList.add('is-panning');
+        startPan(e);
     }
 
     function onPointerMove(e) {
@@ -131,6 +157,12 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
         // Two-finger gesture handling (pinch or pan)
         if (activePointers.size === 2 && pinchState) {
             handleTwoFingerGesture();
+            return;
+        }
+
+        if (pendingPan?.pointerId === e.pointerId) {
+            const moved = Math.hypot(e.clientX - pendingPan.x, e.clientY - pendingPan.y);
+            if (moved > TOUCH_PAN_THRESHOLD) startPan(e); // from here, so the canvas does not jump
             return;
         }
 
@@ -146,6 +178,7 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
 
     function onPointerUp(e) {
         activePointers.delete(e.pointerId);
+        if (pendingPan?.pointerId === e.pointerId) pendingPan = null;
 
         if (activePointers.size < 2) {
             pinchState = null;
@@ -165,6 +198,7 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
     }
 
     function cancelPan() {
+        pendingPan = null;
         if (state.isPanning && state.panPointerId != null) {
             try { viewportEl.releasePointerCapture(state.panPointerId); } catch (_) { /* ignore */ }
         }
@@ -460,6 +494,7 @@ export function createCanvasEngine(viewportEl, surfaceEl, options = {}) {
     return {
         getState: () => ({ panX: state.panX, panY: state.panY, zoom: state.zoom }),
         isDesktop,
+        pansFrom,
         isSpaceHeld: () => spaceHeld,
         setState: ({ panX, panY, zoom }) => {
             state.panX = panX ?? state.panX;

@@ -36,7 +36,7 @@
     input:focus:not(:focus-visible),
     textarea:focus:not(:focus-visible),
     select:focus:not(:focus-visible),
-    [tabindex]:focus:not(:focus-visible) {
+    [tabindex]:not(.is-focused):focus:not(:focus-visible) { /* A focused canvas card keeps its ring */
         outline: none;
     }
 }
