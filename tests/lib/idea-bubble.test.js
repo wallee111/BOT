@@ -62,6 +62,18 @@ describe('renderIdeaBubble', () => {
     expect(el.querySelector('.idea-hide').dataset.action).toBe('unhide');
   });
 
+  it('shows the hide button as an icon, with its name in the label and the tooltip', () => {
+    const hide = renderIdeaBubble(idea(), { palette, variant: 'feed' }).querySelector('.idea-hide');
+    const unhide = renderIdeaBubble(idea(), { palette, variant: 'feed', hiddenView: true }).querySelector('.idea-hide');
+    for (const [btn, label] of [[hide, 'Hide idea'], [unhide, 'Unhide idea']]) {
+      expect(btn.textContent.trim()).toBe('');
+      expect(btn.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+      expect(btn.getAttribute('aria-label')).toBe(label);
+      expect(btn.title).toBe(label);
+    }
+    expect(hide.innerHTML).not.toBe(unhide.innerHTML);
+  });
+
   it('renders the promote-to-note action button and marks it active when promotedToNoteId is set', () => {
     const unpromoted = renderIdeaBubble(idea({ promotedToNoteId: '' }), { palette, variant: 'feed' });
     const btn = unpromoted.querySelector('.idea-promote');
