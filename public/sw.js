@@ -32,14 +32,14 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
 
   if (event.request.mode === 'navigate') {
+    // Open a page from the cache, with no wait for the network. Each build has
+    // its own cache with the pages and the files they need, so they always
+    // match. After a deploy, sw-register.js finds the new worker and reloads.
+    // Do not add pages here: the sign-in handler must come from the network.
     event.respondWith(
-      fetch(event.request)
-        .then(response => {
-          const copy = response.clone();
-          caches.open(CACHE_VERSION).then(cache => cache.put(event.request, copy));
-          return response;
-        })
-        .catch(() => caches.match(event.request))
+      caches.open(CACHE_VERSION)
+        .then(cache => cache.match(event.request, { ignoreSearch: true }))
+        .then(cached => cached || fetch(event.request))
     );
     return;
   }

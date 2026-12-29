@@ -5,6 +5,7 @@
 // preference and stays.
 export const USER_DATA_KEYS = [
   'ideas_v1_cache',          // legacy, no longer written
+  'ideas_start_v1',
   'canvas_layout_v1',
   'comments_v1_cache',
   'category_settings_v1',

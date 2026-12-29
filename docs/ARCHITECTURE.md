@@ -57,8 +57,11 @@ Vite finds every `*.html` file in the root and makes it an entry point.
 1. `public/theme-init.js` sets the saved theme before the first paint.
 2. The page module loads. `active-storage.js` selects demo or production storage.
 3. `onDomReady(fn)` runs the page code after the module has finished its top-level code.
-4. `initAppShell({ page })` checks the session. A signed-out visitor goes to `/signin.html`.
-5. The page subscribes to its stores and renders.
+4. Capture shows the ideas from `ideas_start_v1` (last visit) at once, before the session check.
+5. `initAppShell({ page })` checks the session. A signed-out visitor goes to `/signin.html`.
+6. The page subscribes to its stores and renders.
+
+**Do not make the first paint wait for the network.** `src/lib/auth.js` uses `getAuth()` only on `signin.html` and `account.html`, because its popup helper loads a Google frame before Firebase gives the user. The service worker opens pages from its cache.
 
 ## 3. UI modules (`src/js/`)
 
@@ -132,6 +135,7 @@ This applies to `ideas`, `notes`, `noteFolders` and `todos`. The `categories`, `
 
 | Key | Content | Removed at sign-out |
 | :--- | :--- | :--- |
+| `ideas_start_v1` | All pinned ideas and the newest 500 others, for a fast start of Capture | Yes |
 | `canvas_layout_v1` | Canvas layout | Yes |
 | `comments_v1_cache` | Comments | Yes |
 | `category_settings_v1`, `category_settings_v1_ts`, `category_usage_v1` | Category colors, their age, and use count | Yes |

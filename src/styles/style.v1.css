@@ -4094,6 +4094,46 @@ button.category-pill:focus-visible {
     }
 }
 
+/* Long pinned ideas show 3 rows until "Read more" is tapped */
+#pinnedFeed .idea-text.is-clamped {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+}
+
+.idea-read-more {
+    /* 44px to tap, but the card grows by one row only */
+    align-self: flex-start;
+    min-height: 44px;
+    margin: -14px 0 -12px -8px;
+    padding: 0 8px;
+    border: none;
+    background: none;
+    box-shadow: none;
+    color: var(--md-sys-color-primary);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.idea-read-more::before {
+    content: none;
+}
+
+.idea-read-more:focus-visible {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: -8px;
+}
+
+/* The editor shows all the text. The detail pane shows a copy, also with all the text. */
+.inline-edit ~ .idea-read-more,
+.detail-content .idea-read-more {
+    display: none;
+}
+
 #pinnedSection .dash-section__body {
     max-height: 420px;
     overflow-y: auto;

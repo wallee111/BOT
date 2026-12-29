@@ -1,11 +1,9 @@
 import "../styles/main.css";
 import "../styles/style.v1.css";
 import { getActiveStorage } from '../lib/storage/active-storage.js';
-import { isDemo } from '../lib/demo/demo-mode.js';
 const storage = getActiveStorage();
 const { ideas, categories } = storage;
 import { escapeHtml, extractTags, formatTextContent } from '../lib/utils.js';
-import { auth } from '../lib/auth.js';
 import { initAppShell, onDomReady } from '../lib/app-shell.js';
 import { initComments, attachThread, toggleThread, cleanupComments } from './comments.js';
 import { showToast } from '../lib/toast.js';
@@ -66,18 +64,19 @@ let state = {
     activeFeed: 'main', // 'category' | 'main' | 'hidden'
     feedCategory: '', // the category that the Category tab shows
     pinsExpanded: false, // false: only the latest pinned idea is on screen
+    openPins: new Set(), // ids of the long pinned ideas that show all their text
 };
 
 // --- Initialization ---
 async function initialize() {
     console.log('[index] Initializing page...');
 
-    // 1. Render cached data IMMEDIATELY (before auth) for instant first paint
-    //    Only show cache if Firebase has a current user (prevents cross-user data leak)
-    const cachedIdeas = (isDemo() || auth.currentUser) ? ideas.getCached() : [];
-    const cachedPalette = (isDemo() || auth.currentUser) ? JSON.parse(localStorage.getItem('category_settings_v1') || '{}') : {};
+    // 1. Show the copy from the last visit at once. The sign-in check needs the
+    //    network, which can take seconds on a phone. Sign-out removes the copy,
+    //    and step 2 removes it from the screen if another person is signed in.
+    const { userId: copyUserId, ideas: cachedIdeas } = ideas.getStartCopy();
     if (cachedIdeas.length) {
-        state.categoryPalette = cachedPalette;
+        state.categoryPalette = readCachedPalette();
         state.allIdeas = cachedIdeas;
         renderDashboard(cachedIdeas);
         // Populate category list from cache
@@ -93,6 +92,12 @@ async function initialize() {
     // 2. Auth check (runs while cached UI is already visible)
     const { user, demo } = await initAppShell({ page: 'index' });
     if (!demo && !user) return;
+    if (!demo && cachedIdeas.length && copyUserId !== user.uid) {
+        state.allIdeas = [];
+        state.categoryPalette = {};
+        state.availableCategories = [];
+        clearFeeds();
+    }
 
     const deepLink = parseDeepLink(window.location.search);
     if (deepLink.action === 'new-idea') {
@@ -114,15 +119,16 @@ async function initialize() {
     // 4. Subscribe to real-time listener as single source of truth
     // This replaces the old pattern of getIdeas() + ideas.subscribe() (double fetch)
     const unsubscribe = ideas.subscribe((ideas) => {
+        // The first data is most often the same as the copy on screen. Drawing it
+        // again would close an open editor or thread for nothing.
         state.allIdeas = ideas;
         updateCategoryList().catch(console.error);
-        renderDashboard(ideas);
+        if (!ideas.length || ideasKey(ideas) !== drawnIdeasKey) renderDashboard(ideas);
     });
 
     // 5. Real-time category settings listener — keeps palette current across devices.
     const unsubCategorySettings = categories.subscribe((palette) => {
-        state.categoryPalette = palette;
-        if (state.allIdeas.length) renderDashboard(state.allIdeas);
+        applyPalette(palette);
     });
 
     window.addEventListener('beforeunload', () => {
@@ -132,10 +138,27 @@ async function initialize() {
     });
 }
 
+function readCachedPalette() {
+    try {
+        return JSON.parse(localStorage.getItem('category_settings_v1')) || {};
+    } catch {
+        return {};
+    }
+}
+
+// What the last drawing showed, as text. (Not the objects: a menu can edit those.)
+let drawnIdeasKey = '';
+
+// Archived ideas are not on this page, so they do not count as a difference
+function ideasKey(ideas) {
+    return JSON.stringify(ideas.filter((i) => !i.archived));
+}
+
 onDomReady(() => {
     initialize().catch(console.error);
     initQuickCapture();
     initFeedTabs();
+    initReadMore();
     pinnedToggle?.addEventListener('click', () => {
         state.pinsExpanded = !state.pinsExpanded;
         renderDashboard(state.allIdeas);
@@ -540,6 +563,7 @@ function closeFeedCategoryMenu() {
 const getActiveIdeas = (ideas) => ideas.filter(i => !i.archived && !i.hidden);
 
 function renderDashboard(ideas) {
+    drawnIdeasKey = ideasKey(ideas);
     const ordered = [...ideas].sort((a, b) => b.createdAt - a.createdAt);
     const activePool = getActiveIdeas(ordered);
     computeCategoryUsage(activePool);
@@ -548,7 +572,7 @@ function renderDashboard(ideas) {
 
     // One idea can be in two feeds, and comment threads find an idea by its id.
     // So only the feed on screen has content.
-    [pinnedFeed, ideasFeed, categoryFeed, hiddenFeed].forEach(feed => feed?.replaceChildren());
+    clearFeeds();
 
     if (state.activeFeed === 'category') {
         renderCategoryFeed(activePool);
@@ -558,6 +582,10 @@ function renderDashboard(ideas) {
         renderPinnedSection(activePool.filter(i => i.pinned));
         renderFeedSection(activePool.filter(i => !i.pinned && !shouldHideFromFeed(i)));
     }
+}
+
+function clearFeeds() {
+    [pinnedFeed, ideasFeed, categoryFeed, hiddenFeed].forEach(feed => feed?.replaceChildren());
 }
 
 function renderFirstRunEmpty(ideas) {
@@ -606,6 +634,51 @@ function renderPinnedSection(pinnedIdeas) {
     }
 
     renderIdeaList(pinnedFeed, state.pinsExpanded ? sorted : sorted.slice(0, 1), { hiddenView: false });
+    updateReadMore();
+}
+
+// Cut long pinned ideas to a few rows (.is-clamped) and give those a button.
+function updateReadMore() {
+    pinnedFeed.querySelectorAll('.idea-row').forEach((row) => {
+        const textEl = row.querySelector('.idea-text');
+        if (!textEl || textEl.hidden) return; // hidden: the inline editor is open
+        const isOpen = state.openPins.has(row.dataset.id);
+        textEl.classList.toggle('is-clamped', !isOpen);
+
+        let button = row.querySelector('.idea-read-more');
+        const isLong = isOpen || textEl.scrollHeight > textEl.clientHeight + 1;
+        if (!isLong) {
+            button?.remove();
+            return;
+        }
+        if (!button) {
+            button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'idea-read-more';
+            textEl.after(button);
+        }
+        button.textContent = isOpen ? 'Show less' : 'Read more';
+        button.setAttribute('aria-expanded', String(isOpen));
+    });
+}
+
+function initReadMore() {
+    pinnedFeed?.addEventListener('click', (e) => {
+        const button = e.target.closest('.idea-read-more');
+        if (!button) return;
+        const { id } = button.closest('.idea-row').dataset;
+        if (!state.openPins.delete(id)) state.openPins.add(id);
+        updateReadMore();
+    });
+
+    // Another width (a turned phone) changes how many rows the text needs
+    if (!pinnedFeed || !window.ResizeObserver) return;
+    let width = pinnedFeed.clientWidth;
+    new ResizeObserver(() => {
+        if (pinnedFeed.clientWidth === width) return;
+        width = pinnedFeed.clientWidth;
+        updateReadMore();
+    }).observe(pinnedFeed);
 }
 
 function isCategoryHiddenInFeed(name) {
@@ -816,10 +889,19 @@ const categoryDropdown = createCategoryDropdownController({
 
 // --- Storage / Data ---
 
+function applyPalette(palette) {
+    const look = (settings) => JSON.stringify(Object.entries(settings)
+        .map(([name, { color, visible }]) => [name, color || '', visible !== false])
+        .filter(([, color, visible]) => color || !visible) // the rest have the default look
+        .sort());
+    const changed = look(palette) !== look(state.categoryPalette);
+    state.categoryPalette = palette;
+    if (changed && state.allIdeas.length) renderDashboard(state.allIdeas);
+}
+
 async function refreshCategoryPalette(options = {}) {
     try {
-        state.categoryPalette = await categories.getPalette({ force: !!options.force }) || {};
-        if (state.allIdeas.length) renderDashboard(state.allIdeas);
+        applyPalette(await categories.getPalette({ force: !!options.force }) || {});
     } catch (e) {
         console.error('Unable to load category palette', e);
     }
