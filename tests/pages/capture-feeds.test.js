@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -7,6 +7,7 @@ const page = vi.hoisted(() => ({ emit: null }));
 
 const ideas = {
   getCached: () => [],
+  getStartCopy: () => ({ userId: null, ideas: [] }),
   getUniqueCategories: vi.fn(async () => []),
   subscribe: vi.fn((fn) => { page.emit = fn; return () => {}; }),
 };
@@ -98,6 +99,49 @@ describe('Capture page feeds', () => {
     it('does not put the folded pins in the feed below', () => {
       page.emit(PINS);
       expect(shown('#ideasFeed')).toEqual([]);
+    });
+  });
+
+  describe('long pinned ideas', () => {
+    // jsdom has no layout: a text of more than 20 characters does not fit in 3 rows
+    const textOf = (id) => $(`#pinnedFeed [data-id="${id}"] .idea-text`);
+    const buttonOf = (id) => $(`#pinnedFeed [data-id="${id}"] .idea-read-more`);
+    const LONG = [
+      { id: 'long', text: 'x'.repeat(60), categories: [], createdAt: 2, pinned: true, pinnedAt: 2 },
+      { id: 'short', text: 'short', categories: [], createdAt: 1, pinned: true, pinnedAt: 1 },
+      { id: 'feed-long', text: 'y'.repeat(60), categories: [], createdAt: 3 },
+    ];
+    beforeAll(() => {
+      Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get() { return this.textContent.length > 20 ? 200 : 40; } });
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return this.classList.contains('is-clamped') ? Math.min(60, this.scrollHeight) : this.scrollHeight; } });
+      page.emit(LONG);
+      $('#pinnedToggle').click();
+    });
+    afterAll(() => {
+      delete HTMLElement.prototype.scrollHeight;
+      delete HTMLElement.prototype.clientHeight;
+      $('#pinnedToggle').click();
+      page.emit(IDEAS);
+    });
+
+    it('are cut, with a Read more button; short ones and the feed are not', () => {
+      expect(textOf('long').classList.contains('is-clamped')).toBe(true);
+      expect(buttonOf('long').textContent).toBe('Read more');
+      expect(buttonOf('long').getAttribute('aria-expanded')).toBe('false');
+      expect(buttonOf('short')).toBeNull();
+      expect($('#ideasFeed .idea-read-more')).toBeNull();
+    });
+
+    it('open with Read more, stay open when new data arrives, and close with Show less', () => {
+      buttonOf('long').click();
+      expect(textOf('long').classList.contains('is-clamped')).toBe(false);
+      expect(buttonOf('long').textContent).toBe('Show less');
+      page.emit([...LONG, { id: 'extra', text: 'e', categories: [], createdAt: 9 }]);
+      expect(textOf('long').classList.contains('is-clamped')).toBe(false);
+      expect(buttonOf('long').getAttribute('aria-expanded')).toBe('true');
+      buttonOf('long').click();
+      expect(textOf('long').classList.contains('is-clamped')).toBe(true);
+      expect(buttonOf('long').textContent).toBe('Read more');
     });
   });
 

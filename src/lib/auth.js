@@ -3,11 +3,16 @@ import {
   getAuth,
   initializeAuth,
   indexedDBLocalPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
   onAuthStateChanged,
   deleteUser,
 } from 'firebase/auth';
 import { app } from './firebase.js';
 import { createNativeAuthBridge, isNativePlatform } from './native-auth.js';
+
+// Pages with a button that opens a Google or Apple popup
+const POPUP_PAGES = ['/signin.html', '/account.html'];
 
 function createFirebaseAuthInstance() {
   if (isNativePlatform()) {
@@ -19,7 +24,15 @@ function createFirebaseAuthInstance() {
       return getAuth(app);
     }
   }
-  return getAuth(app);
+  // getAuth() includes the popup helper. On phones, the helper loads a Google
+  // frame from the network before Firebase says who the user is, which makes
+  // each page wait. The popup pages keep it: Safari blocks a popup that opens
+  // late, so the helper must be ready before the tap.
+  if (POPUP_PAGES.includes(globalThis.location?.pathname)) return getAuth(app);
+  // The same places and order as getAuth(), so people stay signed in
+  return initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+  });
 }
 
 const auth = createFirebaseAuthInstance();

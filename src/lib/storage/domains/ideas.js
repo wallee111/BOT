@@ -3,6 +3,12 @@ import { normalizeCategories, extractTags } from '../../utils.js';
 
 const COLLECTION = 'ideas';
 
+// A copy of the ideas in localStorage, so Capture can show them at once on the
+// next page load, before Firebase has checked the user. Sign-out removes it
+// (USER_DATA_KEYS in sign-out.js).
+const START_COPY_KEY = 'ideas_start_v1';
+const START_COPY_MAX = 500; // plus all pinned ideas
+
 function normalizeIdeaObject(source = {}, fallbackId) {
   const data = source || {};
   const timestamp = data.createdAt ?? data.created_at;
@@ -34,7 +40,7 @@ function normalizeIdeaObject(source = {}, fallbackId) {
 }
 
 export function createIdeasStore(deps, writer) {
-  const { firestore, auth, perfMonitor } = deps;
+  const { firestore, auth, localStorage, perfMonitor } = deps;
 
   const store = createDomainStore({
     collectionName: COLLECTION,
@@ -45,6 +51,37 @@ export function createIdeasStore(deps, writer) {
   }, deps);
 
   const collectionRef = firestore.collection(COLLECTION);
+
+  // --- Copy for a fast start ---
+
+  function getStartCopy() {
+    try {
+      const copy = JSON.parse(localStorage.getItem(START_COPY_KEY));
+      if (copy?.userId && Array.isArray(copy.ideas)) return copy;
+    } catch { /* damaged copy: start without it */ }
+    return { userId: null, ideas: [] };
+  }
+
+  async function saveStartCopy(items) {
+    const userId = await auth.getCurrentUserId();
+    if (!userId) return;
+    // Items are sorted from old to new
+    const active = items.filter((i) => !i.archived);
+    const firstKept = active.length - START_COPY_MAX;
+    const ideas = active.filter((idea, index) => idea.pinned || index >= firstKept);
+    try {
+      localStorage.setItem(START_COPY_KEY, JSON.stringify({ userId, ideas }));
+    } catch {
+      localStorage.removeItem(START_COPY_KEY); // storage full: no copy is better than an old one
+    }
+  }
+
+  function subscribe(callback) {
+    return store.subscribe((items) => {
+      callback(items);
+      saveStartCopy(items).catch((err) => console.warn('[ideas] Could not save the start copy', err));
+    });
+  }
 
   // --- Mutation executors ---
 
@@ -365,7 +402,8 @@ export function createIdeasStore(deps, writer) {
 
   const api = {
     // Base store methods
-    subscribe: store.subscribe,
+    subscribe,
+    getStartCopy,
     getAll: store.getAll,
     getCached: store.getCached,
     updateCache: store.updateCache,

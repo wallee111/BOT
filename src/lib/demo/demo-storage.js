@@ -165,6 +165,8 @@ function createDemoIdeas() {
     delete: deleteIdea,
     deleteIdea,
     getUniqueCategories,
+    // Demo data is in memory at once, so there is no separate copy
+    getStartCopy: () => ({ userId: null, ideas: store.getCached() }),
     onCategoriesOrphaned: null,
   };
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createIdeasStore } from '../../src/lib/storage/domains/ideas.js';
 import { createWriteRunner } from '../../src/lib/storage/write-runner.js';
 import { createTestDeps } from '../helpers/create-test-storage.js';
+import { clearLocalUserData } from '../../src/lib/sign-out.js';
 
 describe('createIdeasStore', () => {
   let deps, writer, ideas;
@@ -18,6 +19,56 @@ describe('createIdeasStore', () => {
     expect(snap.exists()).toBe(true);
     expect(snap.data().categories).toEqual(['work']);
     expect(snap.data().userId).toBe('test-user');
+  });
+
+  // The page shows this copy at once, before Firebase has checked the user
+  describe('copy for a fast start', () => {
+    const idea = (id, extra = {}) => ({ text: id, userId: 'test-user', categories: ['Work'], createdAt: 1, ...extra });
+    const nextPageLoad = () => createIdeasStore(deps, createWriteRunner(deps));
+
+    it('is empty on a new device', () => {
+      expect(ideas.getStartCopy()).toEqual({ userId: null, ideas: [] });
+    });
+
+    it('gives the next page the ideas of this user, without the archived ones', async () => {
+      deps.firestore._seed('ideas', 'a', idea('a', { pinned: true }));
+      deps.firestore._seed('ideas', 'b', idea('b', { archived: true }));
+      const got = vi.fn();
+      ideas.subscribe(got);
+      await vi.waitFor(() => expect(nextPageLoad().getStartCopy().ideas).toHaveLength(1));
+      expect(got).toHaveBeenCalled();
+      const copy = nextPageLoad().getStartCopy();
+      expect(copy.userId).toBe('test-user');
+      expect(copy.ideas[0]).toMatchObject({ id: 'a', pinned: true });
+    });
+
+    it('keeps every pin and the newest others when there are very many', async () => {
+      for (let i = 0; i < 520; i++) deps.firestore._seed('ideas', `i${i}`, idea(`i${i}`, { createdAt: i, pinned: i === 0 }));
+      ideas.subscribe(() => {});
+      await vi.waitFor(() => expect(nextPageLoad().getStartCopy().ideas).toHaveLength(501));
+      const ids = nextPageLoad().getStartCopy().ideas.map((i) => i.id);
+      expect(ids[0]).toBe('i0');
+      expect(ids.at(-1)).toBe('i519');
+      expect(ids).not.toContain('i5');
+    });
+
+    it('is removed at sign-out', async () => {
+      deps.firestore._seed('ideas', 'a', idea('a'));
+      ideas.subscribe(() => {});
+      await vi.waitFor(() => expect(nextPageLoad().getStartCopy().ideas).toHaveLength(1));
+      clearLocalUserData(deps.localStorage);
+      expect(nextPageLoad().getStartCopy().ideas).toEqual([]);
+    });
+
+    it('works when the browser storage is full or damaged', async () => {
+      deps.localStorage.setItem('ideas_start_v1', '{broken');
+      expect(ideas.getStartCopy().ideas).toEqual([]);
+      deps.localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+      deps.firestore._seed('ideas', 'a', idea('a'));
+      const got = vi.fn();
+      ideas.subscribe(got);
+      await vi.waitFor(() => expect(got).toHaveBeenCalled());
+    });
   });
 
   describe('updateText tags', () => {
