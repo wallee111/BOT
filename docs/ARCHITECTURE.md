@@ -9,7 +9,7 @@ How the parts of BOT connect. To find the file for a specific change, use the ta
        │           │            │           │              │               │            │
        ▼           ▼            ▼           ▼              ▼               ▼            ▼
   ┌──────────────────────── src/js/ : one controller for each page ───────────────────────────────┐
-  │  index.js   review.js   notes.js   canvas.js (+ 6 canvas-*.js)  categories.js  account.js …   │
+  │  index.js   review.js   notes.js   canvas.js (+ 7 canvas-*.js)  categories.js  account.js …   │
   └───────────────┬──────────────────────────────┬────────────────────────────────────────────────┘
                   ▼                              ▼
    src/lib/app-shell.js                 src/lib/storage/active-storage.js
@@ -76,6 +76,7 @@ Vite finds every `*.html` file in the root and makes it an entry point.
 | `canvas-headers.js` | Text headers and their navigation pills |
 | `canvas-selection.js` | Lasso selection and group moves |
 | `canvas-overlay-drag.js` | Moves the "add" overlay along the screen edge |
+| `canvas-physics-panel.js` | Sliders to tune the pan. Only on the dev server and in `VITE_PAN_PHYSICS=1` builds |
 | `todos.js` | To-do list. **Not in use:** the UI was removed in 2026-10; the store and the rules remain. |
 
 ## 4. Shared modules (`src/lib/`)
@@ -87,7 +88,7 @@ Vite finds every `*.html` file in the root and makes it an entry point.
 | Account | `account-deletion.js` |
 | Ideas | `idea-bubble.js` (renderer and inline editor), `idea-promotion.js` (idea and comments → note) |
 | Search and links | `command-palette-trigger.js`, `command-palette.js` (loaded on first use), `command-search.js`, `deep-links.js` |
-| Canvas logic | `canvas-wheel.js` (trackpad and mouse), `canvas-keyboard.js`, `canvas-culling.js` (hides cards that are off screen) |
+| Canvas logic | `pan-physics.js` (glide after a pan), `canvas-wheel.js` (trackpad and mouse), `canvas-keyboard.js`, `canvas-culling.js` (hides cards that are off screen) |
 | Dialogs and feedback | `confirm-dialog.js`, `prompt-dialog.js`, `toast.js`, `haptics.js`, `feed-tabs.js` (tabs on Capture), `keyboard-inset.js` (keyboard height for CSS) |
 | Helpers | `utils.js`, `sanitize.js`, `serial-saver.js`, `category-stats.js`, `performance.js` |
 

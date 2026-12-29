@@ -13,6 +13,7 @@ BOT is an offline-first app to capture ideas, write rich notes, and arrange both
 | Notes page (editor, folders) | `src/js/notes.js` | `notes.html`, `src/lib/serial-saver.js`, `src/styles/notes.css` |
 | Canvas page (start-up, wiring, toolbar) | `src/js/canvas.js` | `canvas.html`, `src/styles/canvas.css` |
 | Canvas pan, zoom, grid | `src/js/canvas-engine.js` | `src/lib/canvas-wheel.js` |
+| Canvas pan feel (glide, softness) | `src/lib/pan-physics.js` | `src/js/canvas-physics-panel.js` (sliders, only in dev and `VITE_PAN_PHYSICS=1` builds) |
 | Canvas category cards | `src/js/canvas-cards.js` | `src/lib/idea-bubble.js` |
 | Canvas note cards / headers / lasso | `src/js/canvas-notes.js` / `canvas-headers.js` / `canvas-selection.js` | `src/lib/storage/domains/canvas.js` |
 | Canvas keyboard control / speed on big boards | `src/lib/canvas-keyboard.js` / `src/lib/canvas-culling.js` | |
